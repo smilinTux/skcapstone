@@ -98,6 +98,27 @@ first. The workstation then needs only `~/.skcapstone/fleet/{production.json,
 objects/_freeze.json, objects/node/node-<host>.json, status/node-<host>,
 dispatch/node-<host>}`.
 
+## 5a. Route order: LAN, then NetBird, then Tailscale
+
+- **The person's T3 window** (Settings → Environments → the remote machine →
+  routes): home LAN address first, NetBird (the mesh `10.251.x` address, which
+  T3 may find automatically and label "LAN") second, Tailscale third. T3 uses
+  the highest route that answers. Every added route needs its own pairing code
+  (`t3 auth pairing create --base-url http://<route-address>:3773`).
+- **Control node to the workstation** (SSH and the status pull): the WSL side is
+  behind Windows NAT, so it is not reachable on the LAN. Use NetBird first,
+  Tailscale second, through one SSH host entry and a pinned `HostKeyAlias`:
+
+  ```
+  Host <host>-wsl
+      HostName <host>-wsl
+      HostKeyAlias <host>-wsl
+      ProxyCommand sh -c 'for ip in <netbird-ip> <tailscale-ip>; do nc -z -w 3 $ip %p 2>/dev/null && exec nc $ip %p; done; exit 1'
+  ```
+
+  Point `skfleet-pull-<host>` at the alias, not an IP. Do not put `-w` on the
+  final `nc`: OpenBSD netcat also applies it to idle time and drops quiet sessions.
+
 ## 6. The person's tools (in WSL, as their user)
 
 - **T3 Code** as a WSL service: `t3 service install`, plus the skt3ctl
