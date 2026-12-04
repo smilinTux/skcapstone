@@ -346,7 +346,6 @@ _CREATIVITY_DIRECTIVES = {
 # ---------------------------------------------------------------------------
 
 
-
 def _load_dream_memory(path: Path) -> Optional[dict[str, Any]]:
     """Read one memory file into the dict shape the dream prompt uses.
 
