@@ -346,6 +346,52 @@ _CREATIVITY_DIRECTIVES = {
 # ---------------------------------------------------------------------------
 
 
+
+def _load_dream_memory(path: Path) -> Optional[dict[str, Any]]:
+    """Read one memory file into the dict shape the dream prompt uses.
+
+    The tier dirs hold two schemas. Unified SKMemory records carry ``id``
+    (and ``title``, ``emotional``); legacy engine records carry
+    ``memory_id`` and ``importance``. ``memory_engine._load_entry`` now
+    returns None for every unified record on purpose (it guards the legacy
+    promoter), so dreaming must not go through it: since 2026-10-20 that left
+    the engine with zero memories and no dreams. Read both shapes here.
+    """
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    if "id" not in data:
+        entry = _load_entry(path)
+        return DreamingEngine._entry_to_dict(entry) if entry else None
+
+    content = str(data.get("content") or "").strip()
+    title = str(data.get("title") or "").strip()
+    if not content and not title:
+        return None
+    if title and not content.startswith(title):
+        content = f"{title}: {content}" if content else title
+
+    importance = data.get("importance")
+    if not isinstance(importance, (int, float)):
+        emo = data.get("emotional") if isinstance(data.get("emotional"), dict) else {}
+        intensity = emo.get("intensity")
+        importance = float(intensity) / 10.0 if isinstance(intensity, (int, float)) else 0.5
+    importance = max(0.0, min(1.0, float(importance)))
+
+    tags = data.get("tags")
+    return {
+        "memory_id": str(data["id"]),
+        "content": content[:500],
+        "tags": list(tags) if isinstance(tags, list) else [],
+        "importance": importance,
+        "layer": str(data.get("layer") or path.parent.name),
+        "created_at": str(data.get("created_at") or ""),
+    }
+
+
 class DreamingEngine:
     """Runs dreaming cycles - gathers memories, reflects, stores insights.
 
@@ -426,7 +472,11 @@ class DreamingEngine:
             short_term, established = self._gather_memories()
         total = len(short_term) + len(established)
         if total == 0:
-            logger.debug("No memories to reflect on - skipping dream")
+            # WARNING, not DEBUG: this is how a loader regression looks from
+            # here. On 2026-10-20 the legacy loader started skipping every
+            # unified record, this line fired every cycle at DEBUG, and the
+            # engine went 40+ days dreamless with nothing in the logs.
+            logger.warning("No memories to reflect on - skipping dream")
             return None
 
         start = time.monotonic()
@@ -866,9 +916,9 @@ class DreamingEngine:
             sample_size = min(len(oldest_half), max_ctx // 2)
             sampled = random.sample(oldest_half, sample_size) if oldest_half else []
             for f in sampled:
-                entry = _load_entry(f)
-                if entry:
-                    short_term.append(self._entry_to_dict(entry))
+                mem = _load_dream_memory(f)
+                if mem:
+                    short_term.append(mem)
 
         # Established: sample from LOWER importance memories
         established: list[dict[str, Any]] = []
@@ -879,17 +929,17 @@ class DreamingEngine:
                 continue
             entries = []
             for f in layer_dir.glob("*.json"):
-                entry = _load_entry(f)
-                if entry:
-                    entries.append(entry)
+                mem = _load_dream_memory(f)
+                if mem:
+                    entries.append(mem)
             # Sort by importance ASCENDING (explore undervalued memories)
-            entries.sort(key=lambda e: e.importance)
+            entries.sort(key=lambda e: e["importance"])
             # Take bottom half, random sample
             bottom_half = entries[: len(entries) // 2] if len(entries) > 4 else entries
             sample_size = min(len(bottom_half), remaining)
             sampled_entries = random.sample(bottom_half, sample_size) if bottom_half else []
             for entry in sampled_entries:
-                established.append(self._entry_to_dict(entry))
+                established.append(entry)
                 remaining -= 1
                 if remaining <= 0:
                     break
@@ -923,9 +973,9 @@ class DreamingEngine:
         if st_dir.exists():
             files = sorted(st_dir.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
             for f in files[:max_ctx]:
-                entry = _load_entry(f)
-                if entry:
-                    short_term.append(self._entry_to_dict(entry))
+                mem = _load_dream_memory(f)
+                if mem:
+                    short_term.append(mem)
 
         # Mid/long-term: highest importance first
         established: list[dict[str, Any]] = []
@@ -936,13 +986,13 @@ class DreamingEngine:
                 continue
             entries = []
             for f in layer_dir.glob("*.json"):
-                entry = _load_entry(f)
-                if entry:
-                    entries.append(entry)
+                mem = _load_dream_memory(f)
+                if mem:
+                    entries.append(mem)
             # Sort by importance descending
-            entries.sort(key=lambda e: e.importance, reverse=True)
+            entries.sort(key=lambda e: e["importance"], reverse=True)
             for entry in entries[:remaining]:
-                established.append(self._entry_to_dict(entry))
+                established.append(entry)
                 remaining -= 1
                 if remaining <= 0:
                     break
