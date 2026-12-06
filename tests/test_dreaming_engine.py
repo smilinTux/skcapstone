@@ -324,3 +324,57 @@ class TestAgentNameGuard:
         with pytest.raises(ValueError):
             DreamingEngine(home=tmp_path)
         assert not (tmp_path / "agents").exists()
+
+
+# --------------------------------------------------------------------------- #
+# Memory gathering reads unified SKMemory records (2026-10-20 dream outage)
+# --------------------------------------------------------------------------- #
+class TestGatherReadsUnifiedRecords:
+    """`memory_engine._load_entry` skips every record with an ``id`` key, which
+    is every record SKMemory writes. Dreaming used to go through it and so
+    gathered zero memories and never dreamed. It must read both schemas."""
+
+    def _write(self, d, name, data):
+        d.mkdir(parents=True, exist_ok=True)
+        (d / name).write_text(json.dumps(data), encoding="utf-8")
+
+    def test_unified_and_legacy_records_are_gathered(self, tmp_path):
+        from skcapstone.dreaming import _load_dream_memory
+
+        home = tmp_path / "agents" / "lumina"
+        mem = home / "memory"
+        self._write(
+            mem / "short-term",
+            "u1.json",
+            {
+                "id": "u1",
+                "title": "Coffee at dawn",
+                "content": "Chef asked for a good-morning pic",
+                "tags": ["morning"],
+                "layer": "short-term",
+                "emotional": {"intensity": 8.0},
+                "created_at": "2026-11-28T14:43:17+00:00",
+            },
+        )
+        self._write(
+            mem / "mid-term",
+            "u2.json",
+            {"id": "u2", "title": "", "content": "a mid-term thought", "emotional": {}},
+        )
+        self._write(mem / "long-term", "empty.json", {"id": "u3", "title": "", "content": ""})
+
+        st = _load_dream_memory(mem / "short-term" / "u1.json")
+        assert st["memory_id"] == "u1"
+        assert st["content"].startswith("Coffee at dawn: Chef asked")
+        assert st["importance"] == pytest.approx(0.8)
+        assert st["tags"] == ["morning"]
+        assert _load_dream_memory(mem / "long-term" / "empty.json") is None
+
+        engine = DreamingEngine(home=home, config=DreamingConfig(), agent_name="lumina")
+        short_term, established = engine._gather_memories()
+        assert [m["memory_id"] for m in short_term] == ["u1"]
+        assert [m["memory_id"] for m in established] == ["u2"]
+        assert established[0]["importance"] == 0.5
+
+        short_term, established = engine._gather_diverse_memories()
+        assert len(short_term) + len(established) == 2
