@@ -187,6 +187,16 @@ def agents_path(home: Path | None = None) -> Path:
     return base / "AGENTS.md"
 
 
+def is_operator_managed(path: Path) -> bool:
+    """True when the operator replaced a harness AGENTS.md with a symlink.
+
+    A node that keeps one shared instructions file (for example
+    ``~/.codex/AGENTS.md -> ~/AGENTS.md``) owns that file itself. Setup must
+    never write through the link: the managed block would land in the shared
+    file every other harness reads."""
+    return path.is_symlink()
+
+
 def has_functional_agents_bootstrap(text: str) -> bool:
     """Return True when AGENTS.md already has enough SK bootstrap guidance."""
     required = (
@@ -243,6 +253,8 @@ def ensure_codex_setup(
         actions.append(f"made {script_path} executable")
 
     ag_path = agents_path(base)
+    if is_operator_managed(ag_path):
+        return actions
     existing = ag_path.read_text(encoding="utf-8") if ag_path.exists() else ""
     block = render_agents_block(agent_name=agent_name)
 
@@ -316,6 +328,8 @@ for emergency operator diagnostics.
 {PI_END_MARKER}
 """
     agents_file = base / "AGENTS.md"
+    if is_operator_managed(agents_file):
+        return actions
     existing = agents_file.read_text(encoding="utf-8") if agents_file.exists() else ""
     if PI_START_MARKER in existing and PI_END_MARKER in existing:
         before, remainder = existing.split(PI_START_MARKER, 1)
@@ -347,6 +361,8 @@ def check_codex_setup(home: Path | None = None) -> tuple[bool, str]:
     ag_path = agents_path(base)
     if not ag_path.exists():
         missing.append(str(ag_path))
+    elif is_operator_managed(ag_path):
+        pass  # shared instructions file owned by the operator
     else:
         text = ag_path.read_text(encoding="utf-8")
         if START_MARKER not in text and not has_functional_agents_bootstrap(text):
