@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# sk-gh-pr-only-check: flag commits on a repo's default branch that did not come
+# from a merged PR. For repos where agent accounts have write access but the
+# GitHub plan cannot protect the branch, "PR only" is a rule, and this is the
+# after-the-fact check for it.
+#
+#   sk-gh-pr-only-check [--days N] [--dry-run] owner/repo...
+#   Repos default to $SK_PR_ONLY_REPOS (space separated). Needs an authed `gh`.
+# Alerts once per offending commit (sk-alert de-dup key). Exit 1 = findings,
+# exit 2 = could not read a repo.
+#
+# Example systemd user unit (daily):
+#   [Service]
+#   Type=oneshot
+#   Environment=SK_PR_ONLY_REPOS=owner/repo
+#   SuccessExitStatus=1
+#   ExecStart=%h/.local/bin/sk-gh-pr-only-check --days 3
+#   [Timer]
+#   OnCalendar=*-*-* 07:40:00
+#   Persistent=true
+set -uo pipefail
+
+days=3; dry=0; repos=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --days) days="$2"; shift 2 ;;
+    --dry-run) dry=1; shift ;;
+    *) repos+=("$1"); shift ;;
+  esac
+done
+[ ${#repos[@]} -gt 0 ] || read -r -a repos <<< "${SK_PR_ONLY_REPOS:-}"
+[ ${#repos[@]} -gt 0 ] || { echo "no repos given" >&2; exit 2; }
+
+since=$(date -u -d "-${days} days" +%Y-%m-%dT%H:%M:%SZ)
+found=0
+for repo in "${repos[@]}"; do
+  branch=$(gh api "repos/$repo" --jq .default_branch) || { echo "$repo: cannot read" >&2; exit 2; }
+  shas=$(gh api "repos/$repo/commits?sha=$branch&since=$since&per_page=100" --paginate --jq '.[].sha') || exit 2
+  for sha in $shas; do
+    n=$(gh api "repos/$repo/commits/$sha/pulls" --jq "map(select(.merged_at != null and .base.ref == \"$branch\")) | length") || exit 2
+    [ "$n" -gt 0 ] && continue
+    found=1
+    info=$(gh api "repos/$repo/commits/$sha" --jq '"\(.author.login // .commit.author.name) \(.commit.author.date): \(.commit.message | split("\n")[0])"')
+    msg="$repo: ${sha:0:9} on $branch did not come from a PR ($info)"
+    echo "$msg"
+    [ "$dry" = 1 ] || sk-alert -l warn -k "pr-only-$repo-$sha" "$msg"
+  done
+done
+exit $found
