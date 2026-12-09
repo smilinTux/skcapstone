@@ -140,3 +140,50 @@ def test_disable_after_run_preserves_existing_data(tmp_path: Path) -> None:
 
     assert result["outcome"] == "disabled"
     assert read_verified_run_artifacts(tmp_path) == artifacts_before
+
+
+def test_apply_pass_retires_missed_cis_and_leaves_seen_ones(tmp_path: Path) -> None:
+    """The job's apply pass reuses the preview (card b067cd32): a missed CI must
+    still be retired, and a CI that is seen must not be touched."""
+    from skcoord.cmdb import CIStatus, CMDBManager
+
+    _write_config(tmp_path, stale_grace_runs=1)
+    now = datetime.now(timezone.utc)
+
+    def run(at):
+        return run_cmdb_reconcile_job(
+            tmp_path,
+            aliases={"chiap04"},
+            agent="jarvis",
+            runner_factory=lambda host: CannedRunner(host),
+            now=at,
+        )
+
+    assert run(now)["outcome"] == "complete"
+    scope = read_verified_run_artifacts(tmp_path)[0]["scope_fingerprint"]
+    mgr = CMDBManager(tmp_path)
+    seen_ids = [
+        ci.id
+        for ci in mgr.list_cis()
+        if "discovered" in (ci.tags or [])
+        and ci.attributes.get("lifecycle_scope") == scope
+        and str(ci.attributes.get("source_authority", "")).startswith("network:")
+    ]
+    assert seen_ids, "first run must have created owned CIs to stay seen"
+    ghost = mgr.create_ci(
+        "ghost",
+        "service",
+        attributes={"source_authority": "network:ssh", "lifecycle_scope": scope},
+        tags=["discovered"],
+    )
+    events_before = {i: len(mgr._read_events(i)) for i in seen_ids}
+
+    assert run(now + timedelta(hours=1))["outcome"] == "complete"
+
+    mgr = CMDBManager(tmp_path)
+    assert mgr.get_ci(ghost.id).status == CIStatus.RETIRED.value
+    for ci_id in seen_ids:
+        assert mgr.get_ci(ci_id).status != CIStatus.RETIRED.value
+        assert not any(
+            "discovery_misses" in json.dumps(e) for e in mgr._read_events(ci_id)[events_before[ci_id]:]
+        )
