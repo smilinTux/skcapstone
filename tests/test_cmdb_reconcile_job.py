@@ -184,6 +184,5 @@ def test_apply_pass_retires_missed_cis_and_leaves_seen_ones(tmp_path: Path) -> N
     assert mgr.get_ci(ghost.id).status == CIStatus.RETIRED.value
     for ci_id in seen_ids:
         assert mgr.get_ci(ci_id).status != CIStatus.RETIRED.value
-        assert not any(
-            "discovery_misses" in json.dumps(e) for e in mgr._read_events(ci_id)[events_before[ci_id]:]
-        )
+        new = mgr._read_events(ci_id)[events_before[ci_id] :]
+        assert not any("discovery_misses" in json.dumps(e) for e in new)
