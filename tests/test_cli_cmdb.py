@@ -449,6 +449,7 @@ class _Orchestration:
         self.home = home
         self.complete = complete
         self.lifecycle_calls = []
+        self.preview_actions: list[dict] = []
 
     def resolve_targets(self, _home):
         return [_Target()]
@@ -459,7 +460,7 @@ class _Orchestration:
 
     def apply_retirement_lifecycle(self, *args, **kwargs):
         self.lifecycle_calls.append((args, kwargs))
-        return []
+        return list(self.preview_actions) if kwargs.get("apply") is False else []
 
     def run_reconcile(self, _mgr, _scan, **kwargs):
         return {
@@ -570,6 +571,39 @@ def test_network_apply_runs_scoped_lifecycle_and_persists_artifact(
     assert args[1:6] == ("network:fleet", "a" * 64, ["ci-host-nor"], ["ci-host-old"], True)
     assert kwargs["apply"] is False
     assert orchestration.lifecycle_calls[1][1]["apply"] is True
+
+
+def test_network_apply_second_lifecycle_pass_only_covers_changed_cis(
+    home: Path, monkeypatch: pytest.MonkeyPatch, secure_runner
+) -> None:
+    """The apply pass reuses the preview: CIs the preview found unchanged ("seen")
+    are not walked again, so the store is not scanned twice (card b067cd32)."""
+    orchestration = _Orchestration(home, complete=True)
+    monkeypatch.setattr("skcapstone.cli.cmdb._orchestration", lambda: orchestration)
+    mgr = CMDBManager(home)
+    for name in ("a", "b", "c"):
+        mgr.create_ci(
+            name,
+            "host",
+            attributes={"source_authority": "network:ssh", "lifecycle_scope": "a" * 64},
+            tags=["discovered"],
+        )
+    orchestration.preview_actions = [
+        {"ci_id": "ci-host-a", "action": "seen"},
+        {"ci_id": "ci-host-b", "action": "miss"},
+        {"ci_id": "ci-host-c", "action": "retire"},
+    ]
+
+    result = run(
+        "reconcile", "--network", "--credential", "nor=skvault://cmdb/nor", "--apply", "--json"
+    )
+
+    assert result.exit_code == 0, result.output
+    preview_args = orchestration.lifecycle_calls[0][0]
+    assert preview_args[4] == ["ci-host-a", "ci-host-b", "ci-host-c"]
+    apply_args, apply_kwargs = orchestration.lifecycle_calls[1]
+    assert apply_kwargs["apply"] is True
+    assert apply_args[4] == ["ci-host-b", "ci-host-c"]
 
 
 def test_network_requires_explicit_in_scope_credentials(
