@@ -1,0 +1,1 @@
+The network reconcile no longer walks the whole CMDB store twice per apply run: the apply pass of the retirement lifecycle reuses the preview and only revisits CIs the preview found changed (cmdb CLI and the cmdb reconcile job). Pairs with skcoord's lifecycle fix (card b067cd32).

@@ -420,12 +420,16 @@ def register_cmdb_commands(main: click.Group) -> None:
                     "refusing --apply: discovery evidence failed validation; inspect the plan"
                 )
             if apply:
+                # Reuse the preview: only CIs it found changed (not "seen") need a write,
+                # so the apply pass does not walk the whole store a second time.
+                changed = {a["ci_id"] for a in lifecycle_actions if a.get("action") != "seen"}
+                apply_ids = [ci_id for ci_id in owned_ids if ci_id in changed]
                 orch.apply_retirement_lifecycle(
                     mgr,
                     "network:fleet",
                     scope_fingerprint,
                     discovered_ids,
-                    owned_ids,
+                    apply_ids,
                     scan_result.complete,
                     apply=True,
                     agent=agent,

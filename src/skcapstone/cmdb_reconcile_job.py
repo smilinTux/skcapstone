@@ -184,12 +184,16 @@ def run_cmdb_reconcile_job(
         validation_failures = artifact.get("plan", {}).get("validation_failures", [])
         applied = config.apply_safe_observations and not validation_failures
         if applied:
+            # Reuse the preview: only CIs it found changed (not "seen") need a write,
+            # so the apply pass does not walk the whole store a second time.
+            changed = {a["ci_id"] for a in lifecycle if a.get("action") != "seen"}
+            apply_ids = [ci_id for ci_id in owned_ids if ci_id in changed]
             apply_retirement_lifecycle(
                 mgr,
                 "network:fleet",
                 scope,
                 discovered_ids,
-                owned_ids,
+                apply_ids,
                 scan_result.complete,
                 threshold=config.stale_grace_runs,
                 apply=True,
