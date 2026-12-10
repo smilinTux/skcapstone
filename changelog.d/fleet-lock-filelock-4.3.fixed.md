@@ -1,0 +1,1 @@
+Fleet lock: `filelock` 4.2.10 to 4.4.2 and the security floor to `filelock>=4.3.0`. 4.2.10 carries nine CVEs fixed in 4.3.0 (CVE-2026-144333, -144336, -144352, -144382, -144385, -144386, -144391, -144393, -144404), which failed the `fleet lock security` check on main.
