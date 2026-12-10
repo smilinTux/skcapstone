@@ -296,3 +296,37 @@ def test_node_name_comes_from_env_before_hostname(env, monkeypatch):
     monkeypatch.setenv("SKRSI_NODE", "node-a")
     assert mod.main(["--instance", str(inst), "--date", DAY]) == 0
     assert (inst / "evidence" / "node-a" / f"{DAY}.json").exists()
+
+
+def test_resources_silent_journal_falls_back_to_nrestarts(res):
+    """A unit that logs nothing to the journal (Easy Effects on a laptop) still
+    gets a count: the NRestarts delta since the last collection."""
+    mod, _, clock, journal, _ = res
+    journal["lines"] = None
+    SHOW["web.service"]["NRestarts"] = "3"
+    try:
+        first = mod._resources(DAY)["result"]["units"]["web"]
+        assert first["kills"] is None and "count_basis" not in first  # no previous reading
+        SHOW["web.service"]["NRestarts"] = "5"
+        clock["us"] += 100_000_000
+        second = mod._resources(DAY)["result"]["units"]["web"]
+        assert (second["kills"], second["restarts"], second["count_basis"]) == (2, 2, "nrestarts")
+        SHOW["web.service"]["NRestarts"] = "1"  # reset by an explicit start
+        clock["us"] += 100_000_000
+        third = mod._resources(DAY)["result"]["units"]["web"]
+        assert (third["kills"], third["restarts"]) == (1, 1)
+    finally:
+        SHOW["web.service"].pop("NRestarts", None)
+
+
+def test_resources_readable_journal_is_not_overridden_by_nrestarts(res):
+    mod, _, clock, _, _ = res
+    SHOW["web.service"]["NRestarts"] = "3"
+    try:
+        mod._resources(DAY)
+        SHOW["web.service"]["NRestarts"] = "9"
+        clock["us"] += 100_000_000
+        web = mod._resources(DAY)["result"]["units"]["web"]
+    finally:
+        SHOW["web.service"].pop("NRestarts", None)
+    assert (web["kills"], web["restarts"]) == (1, 0) and "count_basis" not in web
