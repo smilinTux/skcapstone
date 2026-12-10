@@ -1,0 +1,1 @@
+Syncthing shared template now ignores `agents/*/logs/retrieval.jsonl`. skmemory appends one line per search on every host to the same path, so it produced sync-conflict copies, and arm liveness computed from it is a per-node fact that a peer's timeouts must not degrade.
