@@ -337,6 +337,15 @@ SHUTDOWN_STATE_FILE = "shutdown_state.json"
 # ── Component health tracking ─────────────────────────────────────────────────
 
 
+class _Superseded(BaseException):
+    """Raised inside a component thread the watchdog has already replaced.
+
+    A BaseException so the loops' own ``except Exception`` blocks cannot
+    swallow it; ``ComponentManager._launch``'s wrapper catches it and lets the
+    thread end.
+    """
+
+
 class ComponentHealth:
     """Health record for a single daemon subsystem component.
 
@@ -491,6 +500,10 @@ class ComponentManager:
         self._health: dict[str, ComponentHealth] = {}
         self._factories: dict[str, callable] = {}
         self._threads: dict[str, threading.Thread] = {}
+        # Thread idents the watchdog replaced while they were still running
+        # (a heartbeat timeout on a slow, not dead, loop). They exit at their
+        # next heartbeat instead of looping beside their replacement.
+        self._superseded: set[int] = set()
         self._lock = threading.Lock()
 
     def register(
@@ -547,10 +560,15 @@ class ComponentManager:
     def heartbeat(self, name: str) -> None:
         """Signal that a component is alive. Call this inside component loops.
 
+        A thread the watchdog has replaced ends here (``_Superseded``) instead
+        of pulsing on behalf of its replacement.
+
         Args:
             name: Component identifier.
         """
         with self._lock:
+            if threading.get_ident() in self._superseded:
+                raise _Superseded(name)
             comp = self._health.get(name)
         if comp:
             comp.pulse()
@@ -632,23 +650,51 @@ class ComponentManager:
             comp.mark_started()
 
         def _wrapper():
+            me = threading.get_ident()
+
+            def _replaced() -> bool:
+                with self._lock:
+                    return me in self._superseded
+
             try:
                 target()
+            except _Superseded:
+                logger.warning(
+                    "Component '%s': replaced thread %s ended at its next heartbeat",
+                    name,
+                    threading.current_thread().name,
+                )
             except Exception as exc:
+                if _replaced():
+                    # Its replacement is the live one; do not mark that dead.
+                    logger.warning("Component '%s': replaced thread crashed: %s", name, exc)
+                    return
                 logger.error("Component '%s' crashed: %s", name, exc)
                 with self._lock:
                     c = self._health.get(name)
                 if c:
                     c.mark_dead(str(exc))
             else:
-                if not self._stop_event.is_set():
+                if not self._stop_event.is_set() and not _replaced():
                     logger.warning("Component '%s' exited unexpectedly", name)
                     with self._lock:
                         c = self._health.get(name)
                     if c:
                         c.mark_dead("exited unexpectedly")
+            finally:
+                # Thread idents are reused after exit, so never leave one behind.
+                with self._lock:
+                    self._superseded.discard(me)
 
         t = threading.Thread(target=_wrapper, name=f"daemon-{name}", daemon=True)
+        with self._lock:
+            old = self._threads.get(name)
+            if old is not None and old.is_alive() and old.ident is not None:
+                # A heartbeat timeout fired on a loop that is slow, not dead.
+                # Python cannot kill it, so it is told to stop at its next
+                # heartbeat; without this every timeout left one more copy of
+                # the loop running (6 sync loops on noroc2027, #1400).
+                self._superseded.add(old.ident)
         t.start()
         with self._lock:
             self._threads[name] = t
