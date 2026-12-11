@@ -293,7 +293,8 @@ def test_cli_verify_reports_findings(tmp_path, capsys):
     assert out["findings"] == ["qualify-env prefix is missing or redirected"]
 
 
-def test_build_refuses_a_different_interpreter(tmp_path):
+def test_build_refuses_a_different_interpreter(tmp_path, monkeypatch):
+    monkeypatch.setattr(qualify_env, "distro_rebuild", lambda path, version: False)
     manifest = json.loads(qualify_env.MANIFEST.read_text())
     manifest["python"]["sha256"] = "0" * 64
     manifest["python"]["sha256_compatible"] = []
@@ -322,3 +323,39 @@ def test_state_schema_bump_forces_one_rebuild():
     from skcapstone.fleet import qualify_env
 
     assert qualify_env.STATE_SCHEMA.endswith("/v2")
+
+
+def _fake_dpkg(bins: Path, owner: str, verify: str = "") -> None:
+    bins.mkdir(exist_ok=True)
+    (bins / "dpkg-query").write_text(f"#!/bin/sh\nprintf '%s\\n' '{owner}'\n")
+    (bins / "dpkg").write_text(f"#!/bin/sh\nprintf '%s' '{verify}'\n")
+    for tool in ("dpkg-query", "dpkg"):
+        (bins / tool).chmod(0o755)
+
+
+def test_distro_rebuild_accepts_an_unmodified_dpkg_build_of_the_pinned_version(
+    tmp_path, monkeypatch
+):
+    real = Path(sys.executable).resolve()
+    version = ".".join(map(str, sys.version_info[:3]))
+    bins = tmp_path / "bin"
+    _fake_dpkg(bins, f"python3-minimal: {real}")
+    monkeypatch.setenv("PATH", f"{bins}:/usr/bin:/bin")
+    assert qualify_env.distro_rebuild(real, version)
+    manifest = {"python": {"sha256": "0" * 64, "version": version}}
+    assert qualify_env.interpreter_accepted(real, manifest)
+
+
+def test_distro_rebuild_refuses_modified_unowned_or_other_version(tmp_path, monkeypatch):
+    real = Path(sys.executable).resolve()
+    version = ".".join(map(str, sys.version_info[:3]))
+    bins = tmp_path / "bin"
+    monkeypatch.setenv("PATH", f"{bins}:/usr/bin:/bin")
+    _fake_dpkg(bins, f"python3-minimal: {real}", verify=f"??5??????   {real}\n")
+    assert not qualify_env.distro_rebuild(real, version)  # changed since install
+    _fake_dpkg(bins, f"dpkg-query: no path found matching pattern {real}")
+    assert not qualify_env.distro_rebuild(real, version)  # not dpkg-owned
+    _fake_dpkg(bins, f"python3-minimal: {real}")
+    assert not qualify_env.distro_rebuild(real, "3.0.0")  # another version
+    monkeypatch.setenv("PATH", str(tmp_path / "empty"))
+    assert not qualify_env.distro_rebuild(real, version)  # no dpkg on this host
