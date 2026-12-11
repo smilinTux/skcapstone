@@ -1,0 +1,12 @@
+[Unit]
+Description=Collect SKRSI fleet heartbeat observations every 5 minutes
+
+[Timer]
+# Nodes self-report every 60s; a 5 minute sample shows the trend. A calendar
+# schedule always re-arms (OnUnitActiveSec did not after months disabled).
+OnCalendar=*:0/5
+RandomizedDelaySec=30s
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

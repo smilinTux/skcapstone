@@ -48,6 +48,8 @@ from skcapstone.skrsi_collector import BoundedCollector
 from skcapstone.skrsi_registry import AppendOnlyOutbox
 
 TARGET_REF = "nor-fleet-heartbeat"
+OUTBOX_MAX_BYTES = 1024 * 1024
+OUTBOX_KEEP_BYTES = 256 * 1024
 
 
 def node_digest(node: str) -> str:
@@ -198,7 +200,11 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     now = datetime.now(timezone.utc)
-    outbox = AppendOnlyOutbox(args.state_dir / "outbox.jsonl")
+    # Bounded: the collector needs only recent records (dedupe and cursor), so
+    # the file is compacted to its newest 256 KiB once it passes 1 MiB.
+    outbox = AppendOnlyOutbox(
+        args.state_dir / "outbox.jsonl", max_bytes=OUTBOX_MAX_BYTES, keep_bytes=OUTBOX_KEEP_BYTES
+    )
     collector = BoundedCollector(
         outbox,
         source=SOURCE,

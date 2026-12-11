@@ -1,0 +1,22 @@
+[Unit]
+Description=SKRSI fleet heartbeat collector (observation only)
+Documentation=https://github.com/smilinTux/skrsi
+
+[Service]
+Type=oneshot
+# The script path names the skcapstone checkout on purpose: skcapstone deploy
+# rewrites it to the released tools export (sk-release tools.skcapstone).
+# State is host-local and OUTSIDE ~/.skcapstone (one Syncthing folder across
+# the estate). The outbox is bounded: compacted to its newest 256 KiB once it
+# passes 1 MiB, and a torn last line from a crash is dropped on open.
+ExecStart=%h/.skenv/bin/python %h/clawd/skcapstone-repos/skcapstone/scripts/skrsi/collect_fleet.py \
+    --home %h/.skcapstone \
+    --state-dir %h/.local/state/skrsi
+Environment=PYTHONUNBUFFERED=1
+Nice=19
+IOSchedulingClass=idle
+CPUWeight=20
+MemoryMax=256M
+TimeoutStartSec=2min
+# A non-zero exit means observations were REJECTED: a real signal about the
+# contract or the source, so it shows as a failed unit.
