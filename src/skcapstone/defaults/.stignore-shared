@@ -142,6 +142,13 @@ config/*.env
 logs/cron-ledger.jsonl
 (?d)logs/cron-ledger.sync-conflict-*
 
+// skmemory retrieval log: one line per fused search, appended by every host to the
+// same agents/<agent>/logs/retrieval.jsonl, so it conflicted (2026-11-27,
+// 2026-12-09). Arm liveness is computed from this file and is a per-node fact
+// (each node has its own skmem-pg and embed endpoint), so a peer's timeouts must
+// not mark this node's arms degraded. Each host keeps its own log.
+agents/*/logs/retrieval.jsonl
+
 // Per-host runtime state in agent homes (sync-conflict perma fix 2026-10-27,
 // skcapstone PR #1289 defaults/.stignore). Written by every host daemon at once.
 **/memory/wal
