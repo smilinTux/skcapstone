@@ -72,6 +72,8 @@ def fleet(tmp_path: Path):
         SSH_BIN=str(bins / "ssh"),
         SYSTEMCTL_BIN=str(bins / "systemctl"),
         SKFLEET_AUTO_ROLLOUT_NOTIFY="jarvis lumina-nor",
+        # Halt tests run the ring back to back; the backoff has its own tests.
+        SKFLEET_AUTO_ROLLOUT_BACKOFF_BASE="0",
     )
     return dict(origin=origin, deploy=deploy, calls=calls, fail_host=fail_host, env=env)
 
@@ -423,3 +425,46 @@ def test_ziowk01_is_in_the_default_ring_last():
     hosts_line = next(line for line in unit.splitlines() if "SKFLEET_AUTO_ROLLOUT_HOSTS=" in line)
     assert hosts_line.rstrip('"').split()[-1] == "ziowk01"
     assert "chiap10 ziowk01}" in SCRIPT.read_text()
+
+
+def test_halted_main_backs_off_then_a_new_main_retries_at_once(fleet):
+    """2026-12-06..11: one stale pin halted the canary on every 2 minute tick,
+    1931 runs. The same main now waits out a doubling backoff quietly; a new
+    main (the fix) is rolled on the next tick."""
+    env = {**fleet["env"], "SKFLEET_AUTO_ROLLOUT_BACKOFF_BASE": "600"}
+    _advance_origin(fleet["origin"])
+    fleet["fail_host"].write_text("h1")
+    assert _run(env).returncode == 1
+    backoff = Path(env["SKFLEET_AUTO_ROLLOUT_STATE"]).parent / "halt-backoff"
+    target, until, host = backoff.read_text().split()
+    assert host == "h1" and int(until) > 0
+    fleet["calls"].write_text("")
+    again = _run(env)
+    assert again.returncode == 0
+    assert not [c for c in _calls(fleet["calls"]) if c.startswith("rollout ")]
+    fleet["fail_host"].unlink()
+    (fleet["origin"] / "f").write_text("3")
+    _git(fleet["origin"], "commit", "-q", "-am", "the fix")
+    new = _git(fleet["origin"], "rev-parse", "HEAD")
+    rolled = _run(env)
+    assert rolled.returncode == 0, rolled.stdout + rolled.stderr
+    assert f"ROLLED main {new[:8]}" in rolled.stdout
+    assert not backoff.exists()
+
+
+def test_backoff_doubles_per_halt_and_is_capped(fleet):
+    env = {
+        **fleet["env"],
+        "SKFLEET_AUTO_ROLLOUT_BACKOFF_BASE": "100",
+        "SKFLEET_AUTO_ROLLOUT_BACKOFF_MAX": "300",
+    }
+    _advance_origin(fleet["origin"])
+    fleet["fail_host"].write_text("h2")
+    backoff = Path(env["SKFLEET_AUTO_ROLLOUT_STATE"]).parent / "halt-backoff"
+    delays = []
+    for _ in range(4):
+        result = _run(env)
+        assert result.returncode == 1
+        delays.append(int(result.stdout.split("backing off ")[1].split("s ")[0]))
+        backoff.unlink()  # what an operator does to retry now
+    assert delays == [100, 200, 300, 300]
