@@ -114,6 +114,10 @@ capauth/security/tokens
 // so each run collides. daemon.log was already excluded above; this generalizes
 // it (skmem-reconcile.log alone produced 31 conflicts).
 **/logs/*.log
+// Rotated copies (daemon.log.1 .. .5). Every rotation renames the whole set, so
+// syncthing re-hashed and re-sent about 50 MB per agent every few minutes:
+// 54.8 GB received by the laptop in 23 days (2026-12-10).
+**/logs/*.log.[0-9]*
 
 // skcode activity: FIXED at the source (skharness d94f4e8): the journal is now
 // partitioned per node at skcode/activity/<node>/, so no two nodes ever write
@@ -148,6 +152,20 @@ logs/cron-ledger.jsonl
 // (each node has its own skmem-pg and embed endpoint), so a peer's timeouts must
 // not mark this node's arms degraded. Each host keeps its own log.
 agents/*/logs/retrieval.jsonl
+
+// Per-host state that was replicating for no reader (skrsi resource-efficiency,
+// approved by Chef 2026-12-10; design note GTD/projects/resource-efficiency).
+// skfleet-rotate's hourly log dedup markers: O_EXCL files that only mean
+// anything on the host that made them.
+fleet/log-dedup
+// Git worktrees (a .git file pointing at a host-local repo) must never replicate.
+skcode/worktrees
+// skcomms' node-shared retry outbox (the agent-less fallback for
+// agents/<agent>/comms/outbox-retry, which is already ignored): a per-node queue.
+**/skcomms/outbox
+// NOT ignored on purpose: evidence/fleet-rotation. Its actions.log files are the
+// cross-host LAUNCHED record skfleet-rotate counts so every host computes the
+// same exclusion set; ignoring them would bring back the 2026-08-27 deadlock.
 
 // Per-host runtime state in agent homes (sync-conflict perma fix 2026-10-27,
 // skcapstone PR #1289 defaults/.stignore). Written by every host daemon at once.
