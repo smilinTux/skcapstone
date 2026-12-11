@@ -19,10 +19,12 @@ agent until explicitly enabled.
 
 from __future__ import annotations
 
+import copy
 import json
 import logging
 import os
 import socket
+import threading
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -262,14 +264,89 @@ def current_run(home: Path, card_id: str) -> Optional[dict]:
     return card.meta.get("agent_run")
 
 
+#: Per-home cache for :func:`list_queued`: ``{home: (legacy_sig, {card_id: (sig, item)})}``.
+#: ``item`` is the queued entry, or None when the card has no queued run (or is
+#: archived). A card is folded again only when its signature changes.
+_QUEUED_CACHE: dict[str, tuple[object, dict[str, tuple[tuple, Optional[dict]]]]] = {}
+_QUEUED_LOCK = threading.Lock()
+
+
+def _card_signature(cards_dir: Path, card_id: str) -> Optional[tuple]:
+    """Stat fingerprint of everything ``CardStore.fold`` reads for one card.
+
+    ``core.json`` plus every ``events/*.jsonl`` (name, mtime_ns, size, inode).
+    An appended event changes its file's size and mtime; a new writer file
+    changes the listing. None when the card cannot be stat'ed (fold decides).
+    """
+    base = cards_dir / card_id
+    try:
+        core = os.stat(base / "core.json", follow_symlinks=False)
+        parts: list = [(core.st_mtime_ns, core.st_size, core.st_ino)]
+        try:
+            with os.scandir(base / "events") as entries:
+                for entry in sorted(entries, key=lambda e: e.name):
+                    if entry.name.endswith(".jsonl"):
+                        st = entry.stat(follow_symlinks=False)
+                        parts.append((entry.name, st.st_mtime_ns, st.st_size, st.st_ino))
+        except FileNotFoundError:
+            parts.append(None)
+    except OSError:
+        return None
+    return tuple(parts)
+
+
+def _legacy_signature(home: Path) -> object:
+    """skcoord's fingerprint of the legacy mutation files every fold also reads."""
+    from skcoord import card_store as _cs
+
+    fn = getattr(_cs, "_legacy_signature", None)
+    if fn is None:
+        return None
+    try:
+        return fn(Path(home).expanduser())
+    except Exception:  # noqa: BLE001 - unknown legacy state disables the cache
+        return None
+
+
 def list_queued(home: Path) -> list[dict]:
-    """All cards with a queued AgentRun (what the runner claims)."""
-    out = []
+    """All cards with a queued AgentRun (what the runner claims).
+
+    The ``ai-runner`` job calls this every 60 s. Folding every card each time
+    (6,788 cards and 270 MB of event logs on noroc2027) took about 65 s, so the
+    job ran back to back, reading the whole store continuously and keeping the
+    daemon's cgroup at its MemoryMax (skcapstone #1400). Each card's result is
+    now cached on a stat signature of its files and refolded only when they
+    change; any change to the legacy mutation files drops the whole cache.
+    Results are identical to folding every card.
+    """
     store = CardStore(home)
-    for card in store.list_cards(include_archived=False):
-        run = card.meta.get("agent_run")
-        if run and run.get("state") == QUEUED:
-            out.append({"card_id": card.id, "kind": card.kind.value, "run": run})
+    key = str(store.home)
+    legacy = _legacy_signature(store.home)
+    with _QUEUED_LOCK:
+        cached_legacy, entries = _QUEUED_CACHE.get(key, (None, {}))
+        if legacy is None or cached_legacy != legacy:
+            entries = {}
+    fresh: dict[str, tuple[tuple, Optional[dict]]] = {}
+    out = []
+    for cid in store.list_card_ids():
+        sig = _card_signature(store.cards_dir, cid)
+        hit = entries.get(cid)
+        if sig is not None and hit is not None and hit[0] == sig:
+            item = hit[1]
+        else:
+            card = store.fold(cid)
+            item = None
+            if card is not None and not card.archived:
+                run = card.meta.get("agent_run")
+                if run and run.get("state") == QUEUED:
+                    item = {"card_id": card.id, "kind": card.kind.value, "run": run}
+        if sig is not None:
+            fresh[cid] = (sig, item)
+        if item is not None:
+            out.append(copy.deepcopy(item))
+    if legacy is not None:
+        with _QUEUED_LOCK:
+            _QUEUED_CACHE[key] = (legacy, fresh)
     return out
 
 

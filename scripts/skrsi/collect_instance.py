@@ -33,7 +33,9 @@ THE RESOURCES READER
     collection of the same invocation, else since the unit started), resident
     memory (sum of ``VmRSS`` over the cgroup's processes, a point sample),
     cgroup memory now and peak, and the kills and restarts journald recorded
-    for the evidence day (counted, never copied). Plus the lowest disk free
+    for the evidence day (counted, never copied; when the journal holds nothing
+    for the unit, the ``NRestarts`` delta since the last collection stands in
+    and ``count_basis`` says ``nrestarts``). Plus the lowest disk free
     percentage over ``SKRSI_RESOURCE_MOUNTS`` (default ``/`` and ``$HOME``) and,
     per syncthing folder id in ``SKRSI_SYNC_FOLDERS``, its global and
     out-of-sync file counts from the local REST API. The last CPU sample is kept
@@ -89,7 +91,8 @@ SYNCTHING_CONFIGS = (
     HOME / ".config/syncthing/config.xml",
 )
 SHOW_PROPS = (
-    "LoadState,ActiveState,InvocationID,CPUUsageNSec,ActiveEnterTimestampMonotonic,ControlGroup"
+    "LoadState,ActiveState,InvocationID,CPUUsageNSec,ActiveEnterTimestampMonotonic,ControlGroup,"
+    "NRestarts"
 )
 # journald lines systemd writes about a unit: matched by journalctl, counted, never copied.
 KILL_PATTERN = r"code=(killed|dumped), status=(?!15/)"
@@ -223,6 +226,22 @@ def _journal_count(scope: str, unit: str, end: str, pattern: str) -> int | None:
     return sum(1 for line in proc.stdout.splitlines() if line.strip())
 
 
+def _nrestarts_delta(previous, current) -> int | None:
+    """Automatic restarts between two collections, from systemd's ``NRestarts``.
+
+    The fallback when the journal holds nothing for a unit (some user units log
+    nothing there). systemd bumps ``NRestarts`` only for an automatic restart
+    after an unexpected exit (killed, crashed or a failure exit), so the delta
+    is an upper bound on kills and an exact count of automatic restarts. It
+    covers the time since the last collection, not the exact UTC day. A counter
+    below the last reading was reset (an explicit start), so the current value
+    is a lower bound for the window. No previous reading means no basis: None.
+    """
+    if current is None or previous is None:
+        return None
+    return current - previous if current >= previous else current
+
+
 def _disk() -> dict:
     """Lowest free percentage and free GB over the declared mounts, one reading per filesystem."""
     spec = os.environ.get(RESOURCE_MOUNTS_ENV)
@@ -318,9 +337,10 @@ def _resources(end: str) -> dict:
             _int(show.get("ActiveEnterTimestampMonotonic")),
         )
         inv = show.get("InvocationID", "")
+        prev = state.get(f"{scope}:{unit}") or {}
+        here: dict = {"invocation": inv}
         rec: dict = {"status": "ok", "cpu_core_pct": None, "cpu_basis": None, "cpu_window_s": None}
         if cpu_ns is not None:
-            prev = state.get(f"{scope}:{unit}") or {}
             if (
                 prev.get("invocation") == inv
                 and inv
@@ -338,7 +358,7 @@ def _resources(end: str) -> dict:
                     cpu_basis=basis,
                     cpu_window_s=round(window_us / 1e6),
                 )
-            new_state[f"{scope}:{unit}"] = {"invocation": inv, "cpu_ns": cpu_ns, "mono_us": now}
+            here.update(cpu_ns=cpu_ns, mono_us=now)
         rec.update(
             _cgroup_memory(show.get("ControlGroup", ""))
             if show.get("ControlGroup")
@@ -346,6 +366,17 @@ def _resources(end: str) -> dict:
         )
         rec["kills"] = _journal_count(scope, unit, end, KILL_PATTERN)
         rec["restarts"] = _journal_count(scope, unit, end, RESTART_PATTERN)
+        nrestarts = _int(show.get("NRestarts"))
+        if nrestarts is not None:
+            here["nrestarts"] = nrestarts
+        if rec["kills"] is None or rec["restarts"] is None:
+            fallback = _nrestarts_delta(prev.get("nrestarts"), nrestarts)
+            if fallback is not None:
+                for field in ("kills", "restarts"):
+                    if rec[field] is None:
+                        rec[field] = fallback
+                rec["count_basis"] = "nrestarts"
+        new_state[f"{scope}:{unit}"] = here
         result_units[key] = rec
     try:
         state_path.parent.mkdir(parents=True, exist_ok=True)

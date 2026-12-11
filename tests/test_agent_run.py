@@ -202,3 +202,69 @@ def test_clip_summary_keeps_the_beginning():
     out = _clip_summary(text, limit=100)
     assert out.startswith("First line of the report.")
     assert "trimmed" in out
+
+
+# ---------------------------------------------------------------------------
+# list_queued cache (skcapstone #1400): refold only cards whose files changed
+# ---------------------------------------------------------------------------
+
+
+def _count_folds(monkeypatch):
+    calls = {"n": 0}
+    real = CardStore.fold
+
+    def counting(self, card_id):
+        calls["n"] += 1
+        return real(self, card_id)
+
+    monkeypatch.setattr(CardStore, "fold", counting)
+    return calls
+
+
+def test_list_queued_reuses_unchanged_cards(home, monkeypatch):
+    ar._QUEUED_CACHE.clear()
+    calls = _count_folds(monkeypatch)
+    assert ar.list_queued(home) == []
+    first = calls["n"]
+    assert first == len(CardStore(home).list_card_ids())
+    assert ar.list_queued(home) == []
+    assert calls["n"] == first  # nothing changed, nothing refolded
+
+
+def test_list_queued_sees_a_new_run_and_its_completion(home, monkeypatch):
+    ar._QUEUED_CACHE.clear()
+    assert ar.list_queued(home) == []
+    calls = _count_folds(monkeypatch)
+    ar.request_run(home, "t1", "do it")
+    calls["n"] = 0  # request_run folds the card itself
+    q = ar.list_queued(home)
+    assert [i["card_id"] for i in q] == ["t1"]
+    assert calls["n"] == 1  # only the card that changed
+    # the result matches a full uncached fold
+    ar._QUEUED_CACHE.clear()
+    assert ar.list_queued(home) == q
+
+
+def test_list_queued_returns_copies(home):
+    ar._QUEUED_CACHE.clear()
+    ar.request_run(home, "t1", "do it")
+    ar.list_queued(home)[0]["run"]["state"] = "mutated"
+    assert ar.list_queued(home)[0]["run"]["state"] == "queued"
+
+
+def test_list_queued_legacy_change_drops_the_cache(home, monkeypatch):
+    ar._QUEUED_CACHE.clear()
+    ar.list_queued(home)
+    calls = _count_folds(monkeypatch)
+    monkeypatch.setattr(ar, "_legacy_signature", lambda h: ("changed",))
+    ar.list_queued(home)
+    assert calls["n"] == len(CardStore(home).list_card_ids())
+
+
+def test_list_queued_without_legacy_signature_never_caches(home, monkeypatch):
+    ar._QUEUED_CACHE.clear()
+    monkeypatch.setattr(ar, "_legacy_signature", lambda h: None)
+    ar.list_queued(home)
+    calls = _count_folds(monkeypatch)
+    ar.list_queued(home)
+    assert calls["n"] == len(CardStore(home).list_card_ids())
