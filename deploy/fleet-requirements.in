@@ -21,7 +21,7 @@
 # (tests/test_fleet_dependency_parity.py). To bump, see
 # docs/fleet/DEPLOY-FROM-MAIN.md "Bumping a fleet dependency".
 skcoord==0.1.97
-skmemory==0.11.172
+skmemory==0.11.176
 cloud9==1.2.4
 skwhisper==0.6.6
 capauth==0.3.14
@@ -29,7 +29,7 @@ skseed==0.1.9
 skdashboard==0.1.109
 skharness==0.3.45
 skskills==1.2.1
-skcomms==0.2.22
+skcomms==0.2.23
 skchat-sovereign==0.14.267
 sksecurity==1.2.8
 skbrain==1.0.2
