@@ -1,0 +1,1 @@
+The skrsi `resources` reader falls back to systemd's `NRestarts` counter when the journal holds nothing for a unit: kills and restarts are the counter's change since the last collection, marked `count_basis: nrestarts` (an upper bound on kills). Easy Effects on the laptop logs nothing to the journal, so its kills read as unknown before.
