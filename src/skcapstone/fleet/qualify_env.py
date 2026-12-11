@@ -135,6 +135,54 @@ def python_digests(manifest: dict) -> frozenset[str]:
     return frozenset([python["sha256"], *python.get("sha256_compatible", [])])
 
 
+def interpreter_accepted(path: Path, manifest: dict) -> bool:
+    """True when ``path`` is an interpreter build this manifest accepts.
+
+    A pinned digest always passes. Otherwise a distro security rebuild of the
+    pinned version passes too, so unattended-upgrades can keep patching python
+    without halting the rollout until someone adds the new digest by hand
+    (2026-12-06: 3.12.3-1ubuntu0.18 halted the chi canary for 1931 runs).
+    """
+    if sha256_bytes(path.read_bytes()) in python_digests(manifest):
+        return True
+    version = manifest["python"].get("version")
+    return isinstance(version, str) and distro_rebuild(path, version)
+
+
+def distro_rebuild(path: Path, version: str) -> bool:
+    """``path`` is a dpkg-owned, unmodified build reporting exactly ``version``.
+
+    Three checks, each required: dpkg owns the resolved binary, ``dpkg --verify``
+    reports no change to it since the package installed it, and the interpreter
+    itself reports the pinned version. Hosts without dpkg never pass this way.
+    """
+    dpkg_query, dpkg = shutil.which("dpkg-query"), shutil.which("dpkg")
+    if not dpkg_query or not dpkg:
+        return False
+    real = str(path.resolve())
+
+    def run(*argv: str) -> subprocess.CompletedProcess:
+        return subprocess.run(argv, capture_output=True, text=True, timeout=60, check=False)
+
+    try:
+        owner = run(dpkg_query, "-S", real)
+        lines = [line for line in owner.stdout.splitlines() if line.endswith(": " + real)]
+        if owner.returncode != 0 or len(lines) != 1:
+            return False
+        package = lines[0].rsplit(": ", 1)[0].strip()
+        if not package or "," in package or " " in package:
+            return False
+        verified = run(dpkg, "--verify", package)
+        if verified.returncode not in (0, 1) or any(
+            line.split()[-1] == real for line in verified.stdout.splitlines() if line.split()
+        ):
+            return False
+        reported = run(real, "-I", "-c", "import platform; print(platform.python_version())")
+        return reported.returncode == 0 and reported.stdout.strip() == version
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 def lock_pins(raw: bytes) -> dict[str, str]:
     """Return ``{canonical name: version}`` from a hashed requirements lock."""
     pins: dict[str, str] = {}
@@ -230,7 +278,7 @@ def verify(prefix: Path, manifest: dict | None = None, lock: Path = LOCK) -> lis
     python = prefix / "bin/python"
     try:
         target = python.resolve(strict=True)
-        if sha256_bytes(target.read_bytes()) not in python_digests(manifest):
+        if not interpreter_accepted(target, manifest):
             findings.append("interpreter differs from the pinned python sha256")
     except OSError:
         findings.append("interpreter is missing")
@@ -437,7 +485,7 @@ def build(
     """Idempotently build ``prefix``; rebuild atomically when the pinned inputs change."""
     manifest = load_manifest(manifest_path, lock)
     interpreter = Path(manifest["python"]["path"])
-    if sha256_bytes(interpreter.read_bytes()) not in python_digests(manifest):
+    if not interpreter_accepted(interpreter, manifest):
         raise QualifyEnvError("host interpreter differs from the pinned python sha256")
     if prefix.is_symlink() or prefix.parent.is_symlink():
         raise QualifyEnvError("qualify-env prefix is redirected")
