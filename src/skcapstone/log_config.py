@@ -5,8 +5,10 @@ from __future__ import annotations
 import json
 import logging
 import logging.handlers
+import os
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Optional
 
 # Attributes present on every LogRecord - excluded from JSON extra-field pass-through.
 _LOG_RECORD_BUILTIN_ATTRS: frozenset[str] = frozenset(
@@ -75,10 +77,18 @@ class JsonFormatter(logging.Formatter):
         return json.dumps(entry, default=str)
 
 
+def _level_from_env(name: Optional[str], default: int) -> int:
+    """Resolve a level name such as ``"debug"`` to its number, else *default*."""
+    if not name:
+        return default
+    level = logging.getLevelName(name.strip().upper())
+    return level if isinstance(level, int) else default
+
+
 def configure_logging(
     log_file: "Path | str",
     *,
-    file_level: int = logging.DEBUG,
+    file_level: Optional[int] = None,
     console_level: int = logging.INFO,
     max_bytes: int = 10 * 1024 * 1024,
     backup_count: int = 5,
@@ -97,7 +107,12 @@ def configure_logging(
     Args:
         log_file: Path to the daemon log file.
             The parent directory is created automatically.
-        file_level: Minimum level for the file handler (default ``DEBUG``).
+        file_level: Minimum level for the file handler. Default: the level named
+            by ``SKCAPSTONE_LOG_LEVEL`` (for example ``DEBUG``), else ``INFO``.
+            It was ``DEBUG``, which on noroc2027 wrote about 4 MB a minute
+            (per-file loader lines, websockets frames), so the 5 x 10 MiB
+            rotation held only minutes of history and syncthing re-sent the
+            rotated set on every rotation.
         console_level: Minimum level for the console handler (default ``INFO``).
         max_bytes: Maximum file size before rotation (default 10 MiB).
         backup_count: Number of rotated backup files to retain (default 5).
@@ -109,8 +124,13 @@ def configure_logging(
     log_path = Path(log_file).expanduser()
     log_path.parent.mkdir(parents=True, exist_ok=True)
 
+    if file_level is None:
+        file_level = _level_from_env(os.environ.get("SKCAPSTONE_LOG_LEVEL"), logging.INFO)
+
     root = logging.getLogger()
-    root.setLevel(logging.DEBUG)  # handlers filter independently
+    # Records below every handler's level are dropped at the logger, so a
+    # DEBUG call costs nothing unless someone asked for DEBUG.
+    root.setLevel(min(file_level, console_level))
 
     # Rotating JSON file handler
     file_handler = logging.handlers.RotatingFileHandler(

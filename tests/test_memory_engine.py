@@ -149,6 +149,42 @@ class TestStore:
         assert _load_entry(path) is None
         assert not [record for record in caplog.records if record.levelno >= 30]
 
+    def test_unchanged_unified_record_is_not_read_again(
+        self, agent_home: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The seed export scans every file each sync loop; a known unified
+        record is skipped on its stat, without reading or parsing it."""
+        path = agent_home / "memory" / "long-term" / "seen-once.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"id": "seen-once", "content": "x"}), encoding="utf-8")
+
+        assert _load_entry(path) is None
+        reads: list[Path] = []
+        real = Path.read_text
+        monkeypatch.setattr(
+            Path, "read_text", lambda self, *a, **k: (reads.append(self), real(self, *a, **k))[1]
+        )
+        assert _load_entry(path) is None
+        assert _load_entry(path) is None
+        assert reads == []
+
+    def test_unified_record_rewritten_as_legacy_is_read_again(self, agent_home: Path) -> None:
+        """The skip is keyed by mtime, size and inode: a changed file is re-read."""
+        path = agent_home / "memory" / "short-term" / "flips.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"id": "flips", "content": "x"}), encoding="utf-8")
+        assert _load_entry(path) is None
+
+        path.write_text(
+            json.dumps(
+                {"memory_id": "flips", "content": "legacy now, longer", "layer": "short-term"}
+            ),
+            encoding="utf-8",
+        )
+        entry = _load_entry(path)
+        assert entry is not None
+        assert entry.memory_id == "flips"
+
     def test_a_genuinely_legacy_record_still_loads(self, agent_home: Path) -> None:
         """Widening the guard must not orphan real legacy entries."""
         path = agent_home / "memory" / "short-term" / "legacy-only.json"

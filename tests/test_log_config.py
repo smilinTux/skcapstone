@@ -31,7 +31,9 @@ def _reset_log_config(monkeypatch):
             except Exception:
                 pass
     handlers_before = list(root.handlers)
+    level_before = root.level
     yield
+    root.setLevel(level_before)
     # Tear down any handlers added during the test.
     for h in list(root.handlers):
         if h not in handlers_before:
@@ -178,7 +180,19 @@ class TestConfigureLogging:
         configure_logging(log_file)
         assert len(root.handlers) == count_after_first
 
-    def test_file_handler_log_level_is_debug_by_default(self, tmp_path):
+    def test_file_handler_log_level_is_info_by_default(self, tmp_path, monkeypatch):
+        monkeypatch.delenv("SKCAPSTONE_LOG_LEVEL", raising=False)
+        log_file = tmp_path / "daemon.log"
+        configure_logging(log_file)
+        root = logging.getLogger()
+        rotating = [
+            h for h in root.handlers if isinstance(h, logging.handlers.RotatingFileHandler)
+        ]
+        assert rotating[0].level == logging.INFO
+        assert root.level == logging.INFO
+
+    def test_file_handler_level_from_env(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("SKCAPSTONE_LOG_LEVEL", "debug")
         log_file = tmp_path / "daemon.log"
         configure_logging(log_file)
         root = logging.getLogger()
@@ -186,6 +200,17 @@ class TestConfigureLogging:
             h for h in root.handlers if isinstance(h, logging.handlers.RotatingFileHandler)
         ]
         assert rotating[0].level == logging.DEBUG
+        assert root.level == logging.DEBUG
+
+    def test_bad_env_level_falls_back_to_info(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("SKCAPSTONE_LOG_LEVEL", "chatty")
+        configure_logging(tmp_path / "daemon.log")
+        rotating = [
+            h
+            for h in logging.getLogger().handlers
+            if isinstance(h, logging.handlers.RotatingFileHandler)
+        ]
+        assert rotating[0].level == logging.INFO
 
     def test_custom_max_bytes_and_backup_count(self, tmp_path):
         log_file = tmp_path / "daemon.log"

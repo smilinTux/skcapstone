@@ -38,6 +38,14 @@ SHORT_TERM_TTL_HOURS = 72
 # they don't spam "Failed to load memory" warnings every cycle.
 _NON_MEMORY_SIDECARS = frozenset({"render_scores.json"})
 
+# Files already found to be unified SKMemory records, keyed by path, valued by
+# (st_mtime_ns, st_size, st_ino). The legacy scans (list_memories via the sync
+# loop's seed export, every few minutes) used to read and parse every one of the
+# ~74,000 memory files, discard nearly all of them as unified records, and log a
+# DEBUG line for each: about 2 GB read and 20 MB of log per pass (2026-12-10).
+# An unchanged file is now skipped on a stat alone.
+_UNIFIED_SKIP: dict[str, tuple[int, int, int]] = {}
+
 
 def _get_unified():
     """Lazy accessor for the unified skmemory backend.
@@ -98,9 +106,14 @@ def _load_entry(path: Path) -> Optional[MemoryEntry]:
         return None
     # Empty/truncated files (0 bytes) carry no recoverable memory - skip quietly
     # at debug level rather than warning on every load cycle.
+    sig: Optional[tuple[int, int, int]] = None
     try:
-        if path.stat().st_size == 0:
+        st = path.stat()
+        if st.st_size == 0:
             logger.debug("Skipping empty memory file %s", path)
+            return None
+        sig = (st.st_mtime_ns, st.st_size, st.st_ino)
+        if _UNIFIED_SKIP.get(str(path)) == sig:
             return None
     except OSError:
         pass
@@ -121,7 +134,8 @@ def _load_entry(path: Path) -> Optional[MemoryEntry]:
         # every repair into a file that the next compress pass stripped again.
         # Observed 2026-10-20 on a memory rewritten title-less every hour.
         if isinstance(data, dict) and "id" in data:
-            logger.debug("Skipping unified SKMemory record in legacy loader: %s", path)
+            if sig is not None:
+                _UNIFIED_SKIP[str(path)] = sig
             return None
         entry = MemoryEntry(**data)
         _require_memory_id(entry.memory_id)
