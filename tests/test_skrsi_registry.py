@@ -258,3 +258,69 @@ def test_registry_rejects_revision_reuse_and_discovers_only_active_unexpired():
     assert registry.discover(
         product="skcapstone", domain="capstone", event_type="card.review.finished"
     ) == (active,)
+
+
+def _obs(key: str):
+    return make_record(
+        "Observation",
+        actor="link",
+        target_ref="review-latency@1",
+        payload={
+            "natural_key": key,
+            "value": 1,
+            "unit": "count",
+            "source": "test",
+            "cohort": "baseline",
+            "sample_id": key,
+            "collection_quality": "complete",
+        },
+    )
+
+
+def test_outbox_drops_a_torn_last_line_and_keeps_committed_records(tmp_path):
+    path = tmp_path / "outbox.jsonl"
+    outbox = AppendOnlyOutbox(path)
+    kept = outbox.append(_obs("kept"))
+    with path.open("ab") as handle:
+        handle.write(b'{"record_hash": "abc", "serialized_hex": "7b22')
+    reloaded = AppendOnlyOutbox(path)
+    assert [e.idempotency_key for e in reloaded.entries()] == [kept.idempotency_key]
+    assert path.read_bytes().endswith(b"\n")
+    reloaded.append(_obs("after"))
+    assert len(AppendOnlyOutbox(path).entries()) == 2
+
+
+def test_outbox_terminates_a_whole_last_line_without_dropping_it(tmp_path):
+    path = tmp_path / "outbox.jsonl"
+    AppendOnlyOutbox(path).append(_obs("whole"))
+    path.write_bytes(path.read_bytes().rstrip(b"\n"))
+    assert len(AppendOnlyOutbox(path).entries()) == 1
+    assert path.read_bytes().endswith(b"\n")
+
+
+def test_outbox_compacts_to_newest_records_and_drops_orphan_acks(tmp_path):
+    path = tmp_path / "outbox.jsonl"
+    outbox = AppendOnlyOutbox(path)
+    entries = [outbox.append(_obs(f"k{i}")) for i in range(40)]
+    outbox.acknowledge(entries[0])
+    outbox.acknowledge(entries[-1])
+    size = path.stat().st_size
+    line = len(path.read_bytes().splitlines()[1]) + 1
+    bounded = AppendOnlyOutbox(path, max_bytes=size - 1, keep_bytes=line * 5)
+    keys = [e.idempotency_key for e in bounded.entries()]
+    assert 1 <= len(keys) <= 5
+    assert keys[-1] == entries[-1].idempotency_key
+    assert entries[0].idempotency_key not in keys
+    assert path.stat().st_size <= line * 5
+    assert bounded.entries()[-1].sent  # its ack survived with it
+    # The compacted file reloads cleanly and stays appendable.
+    new = bounded.append(_obs("new"))
+    assert AppendOnlyOutbox(path).entries()[-1].idempotency_key == new.idempotency_key
+
+
+def test_outbox_under_its_cap_is_not_rewritten(tmp_path):
+    path = tmp_path / "outbox.jsonl"
+    AppendOnlyOutbox(path).append(_obs("small"))
+    before = path.stat().st_mtime_ns
+    AppendOnlyOutbox(path, max_bytes=1024 * 1024)
+    assert path.stat().st_mtime_ns == before
