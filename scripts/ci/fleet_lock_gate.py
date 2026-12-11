@@ -19,6 +19,11 @@ Subcommands (each exits 0 on pass, 1 on a finding, 2 on bad input):
       known-vulnerable pins) and fail unless every package in CANARY is
       reported with at least one vulnerability. Proves the audit can see.
 
+  audit-ignores IGNORE_FILE
+      Print ``--ignore-vuln ID`` arguments for pip-audit from IGNORE_FILE
+      (deploy/audit-ignore.txt: ``ID PACKAGE YYYY-MM-DD REASON`` per line).
+      Fail on a malformed line or a review-by date that has passed.
+
   smoke REQUIREMENTS
       Import every top-level module of every SK package pinned in
       REQUIREMENTS (plus skcapstone) and run each of its console scripts with
@@ -33,6 +38,7 @@ import os
 import re
 import subprocess
 import sys
+from datetime import date
 from importlib import metadata
 from pathlib import Path
 
@@ -63,6 +69,8 @@ SECURITY_PACKAGES = tuple(
         "brotlicffi",
     )
 )
+
+_VULN_ID = re.compile(r"(PYSEC|GHSA|CVE|OSV)-[0-9A-Za-z-]+")
 
 _REASON = re.compile(r"^\s*security-downgrade:\s*(\S+)\s+\S", re.I | re.M)
 
@@ -102,6 +110,39 @@ def security_downgrades(base: str, head: str, pr_body: str) -> list[str]:
                 f"body with a line 'security-downgrade: {name} <reason>'"
             )
     return findings
+
+
+def audit_ignores(text: str, today: date) -> tuple[list[str], list[str]]:
+    """``--ignore-vuln`` args from an audit-ignore file, and every problem with it.
+
+    A line is ``ID PACKAGE YYYY-MM-DD REASON``. A line whose review-by date has
+    passed, or that is malformed or has no reason, is a problem: the gate fails
+    rather than keep ignoring an advisory nobody has looked at again.
+    """
+    args: list[str] = []
+    problems: list[str] = []
+    for n, raw in enumerate(text.splitlines(), 1):
+        line = raw.split("#", 1)[0].strip()
+        if not line:
+            continue
+        parts = line.split(None, 3)
+        if len(parts) < 4 or not _VULN_ID.fullmatch(parts[0]):
+            problems.append(f"line {n}: want 'ID PACKAGE YYYY-MM-DD REASON': {line!r}")
+            continue
+        vuln, package, review, _reason = parts
+        try:
+            due = date.fromisoformat(review)
+        except ValueError:
+            problems.append(f"line {n}: bad review-by date {review!r}")
+            continue
+        if due < today:
+            problems.append(
+                f"{vuln} ({package}): review-by {review} has passed; re-check the advisory, "
+                "then move the lock to a fixed release or set a new date with a reason"
+            )
+            continue
+        args += ["--ignore-vuln", vuln]
+    return args, problems
 
 
 def audit_blind_spots(report: dict, canary: str) -> list[str]:
@@ -315,6 +356,14 @@ def main(argv: list[str]) -> int:
         if not blind:
             print("pip-audit sees every canary advisory")
         return 1 if blind else 0
+    if cmd == "audit-ignores" and len(args) == 1:
+        ignore_args, problems = audit_ignores(
+            Path(args[0]).read_text(encoding="utf-8"), date.today()
+        )
+        for p in problems:
+            print(f"AUDIT_IGNORE: {p}", file=sys.stderr)
+        print(" ".join(ignore_args))
+        return 1 if problems else 0
     if cmd == "caps" and len(args) == 2:
         return check_caps(Path(args[0]), Path(args[1]))
     if cmd == "smoke" and len(args) == 1:

@@ -24,6 +24,12 @@ boto3
 # the floor keeps any host that gets one on a fixed release.
 brotli>=1.2.1
 brotlicffi>=1.2.1.0
+# Security cap (2026-12-11): orjson 3.12.0 and 3.13.0 carry PYSEC-2026-4404
+# (GHSA-gxwc-9pfr-x84p, heap buffer overflow in the compact dumps() serializer);
+# 3.11.x does not. scrapling (chiap08, chiap04) is the only fleet requirer
+# (orjson>=3.11.8). Lift when an orjson release fixes it. The three advisories with
+# no fixed release anywhere are in deploy/audit-ignore.txt.
+orjson<3.12
 browserforge
 build
 curl-cffi
