@@ -1,0 +1,21 @@
+# Accepted pip-audit findings for deploy/fleet-constraints.txt.
+#
+# One advisory per line: ID, package, review-by date (YYYY-MM-DD), reason.
+# `fleet_lock_gate.py audit-ignores` turns these into `pip-audit --ignore-vuln`
+# arguments and FAILS once a review-by date has passed, so an accepted risk
+# cannot outlive its review: the daily scheduled run turns main red on that day.
+# Only advisories with no fixed release may go here. Give both the PYSEC and the
+# GHSA id when they differ; pip-audit matches either. Delete a line as soon as a
+# fixed release exists and the lock moves to it.
+#
+# orjson, every release through 3.13.0 (newest), no fixed version, published
+# 2026-12-08 to 2026-12-10. Fleet requirer: scrapling (chiap08, chiap04 only),
+# which needs orjson>=3.11.8 and uses it only in scrapling.spiders, a crawl
+# framework no fleet service runs. The lock caps orjson<3.12, which removes
+# PYSEC-2026-4404 (the 3.12+ compact dumps() overflow) entirely.
+PYSEC-2026-4403  orjson  2027-01-11  loads() key hash collision; spiders loads only its own cache files
+GHSA-8w9h-qcf8-jg86  orjson  2027-01-11  alias of PYSEC-2026-4403
+PYSEC-2026-4405  orjson  2027-01-11  loads() use-after-free on a released memoryview; scrapling never passes a memoryview
+GHSA-xx49-6mph-j9xm  orjson  2027-01-11  alias of PYSEC-2026-4405
+PYSEC-2026-4406  orjson  2027-01-11  dumps() overflow closing nested arrays; spiders dumps crawl results, no fleet service runs it
+GHSA-x24x-6cph-g679  orjson  2027-01-11  alias of PYSEC-2026-4406

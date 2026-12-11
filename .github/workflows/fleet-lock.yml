@@ -36,7 +36,7 @@ env:
     deploy/fleet-constraints.txt deploy/fleet-requirements.in deploy/fleet-tools.in deploy/fleet-self.in
     deploy/dependency-caps.md pyproject.toml scripts/fleet-lock.sh
     scripts/ci/fleet_lock_gate.py src/skcapstone/fleet/dependency_parity.py
-    deploy/audit-canary.txt .github/workflows/fleet-lock.yml
+    deploy/audit-canary.txt deploy/audit-ignore.txt .github/workflows/fleet-lock.yml
 
 jobs:
   resolve:
@@ -136,8 +136,11 @@ jobs:
               "$RUNNER_TEMP/canary-$svc.json" deploy/audit-canary.txt
           done
       - name: No known vulnerability in the resolved set (pip-audit, PyPI + OSV)
+        # deploy/audit-ignore.txt holds accepted advisories that have no fixed
+        # release, each with a review-by date; a passed date fails this step.
         run: |
+          ignores=$(python scripts/ci/fleet_lock_gate.py audit-ignores deploy/audit-ignore.txt)
           pip-audit -r deploy/fleet-constraints.txt --no-deps --disable-pip \
-            --progress-spinner off --vulnerability-service pypi
+            --progress-spinner off --vulnerability-service pypi $ignores
           pip-audit -r deploy/fleet-constraints.txt --no-deps --disable-pip \
-            --progress-spinner off --vulnerability-service osv
+            --progress-spinner off --vulnerability-service osv $ignores
