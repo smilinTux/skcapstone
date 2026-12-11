@@ -1,1 +1,3 @@
 `.stignore-shared` stops replicating three per-host trees: `fleet/log-dedup` (skfleet-rotate's hourly dedup markers), `skcode/worktrees` (git worktrees) and `**/skcomms/outbox` (the node-shared retry outbox). On noroc2027 that is about 4,200 fewer files for every node to hash and watch. `evidence/fleet-rotation` stays synced on purpose: its `actions.log` files are the cross-host launch record skfleet-rotate counts.
+
+Rotated logs (`**/logs/*.log.[0-9]*`, for example `daemon.log.1` to `.5`) are no longer replicated. `**/logs/*.log` did not match them. Each rotation renamed the whole set, so syncthing re-sent about 50 MB per agent every few minutes; the laptop received 54.8 GB in 23 days.

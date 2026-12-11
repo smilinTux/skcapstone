@@ -114,6 +114,10 @@ capauth/security/tokens
 // so each run collides. daemon.log was already excluded above; this generalizes
 // it (skmem-reconcile.log alone produced 31 conflicts).
 **/logs/*.log
+// Rotated copies (daemon.log.1 .. .5). Every rotation renames the whole set, so
+// syncthing re-hashed and re-sent about 50 MB per agent every few minutes:
+// 54.8 GB received by the laptop in 23 days (2026-12-10).
+**/logs/*.log.[0-9]*
 
 // skcode activity: FIXED at the source (skharness d94f4e8): the journal is now
 // partitioned per node at skcode/activity/<node>/, so no two nodes ever write
