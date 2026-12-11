@@ -159,3 +159,57 @@ def test_audit_sees_cli_fails_closed_on_a_missing_report(tmp_path):
         text=True,
     )
     assert r.returncode == 1 and "AUDIT_BLIND" in r.stdout
+
+
+def test_audit_ignores_turn_lines_into_ignore_args():
+    from datetime import date
+
+    text = "# comment\nPYSEC-2026-1  orjson  2027-01-11  no fixed release\n\n"
+    args, problems = gate.audit_ignores(text, date(2026, 12, 11))
+    assert args == ["--ignore-vuln", "PYSEC-2026-1"]
+    assert problems == []
+
+
+def test_audit_ignore_past_its_review_date_fails():
+    from datetime import date
+
+    text = "GHSA-aaaa-bbbb-cccc  orjson  2026-12-10  no fixed release\n"
+    args, problems = gate.audit_ignores(text, date(2026, 12, 11))
+    assert args == []
+    assert "review-by 2026-12-10 has passed" in problems[0]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "PYSEC-2026-1  orjson  2027-01-11",  # no reason
+        "PYSEC-2026-1  orjson  someday  reason",  # bad date
+        "orjson  PYSEC-2026-1  2027-01-11  reason",  # id not first
+    ],
+)
+def test_audit_ignore_rejects_malformed_lines(line):
+    from datetime import date
+
+    args, problems = gate.audit_ignores(line + "\n", date(2026, 12, 11))
+    assert args == [] and len(problems) == 1
+
+
+def test_committed_audit_ignore_file_is_well_formed():
+    from datetime import date
+
+    text = (ROOT / "deploy" / "audit-ignore.txt").read_text(encoding="utf-8")
+    args, problems = gate.audit_ignores(text, date(2026, 12, 11))
+    assert problems == []
+    assert args.count("--ignore-vuln") >= 1
+
+
+def test_audit_ignores_cli_prints_args(tmp_path):
+    f = tmp_path / "ignore.txt"
+    f.write_text("PYSEC-2026-1  orjson  2999-01-01  no fixed release\n")
+    out = subprocess.run(
+        ["python3", str(ROOT / "scripts" / "ci" / "fleet_lock_gate.py"), "audit-ignores", str(f)],
+        capture_output=True,
+        text=True,
+    )
+    assert out.returncode == 0
+    assert out.stdout.strip() == "--ignore-vuln PYSEC-2026-1"
