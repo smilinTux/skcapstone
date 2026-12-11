@@ -34,3 +34,13 @@ skchat-sovereign==0.14.267
 sksecurity==1.2.8
 skbrain==1.0.2
 skvault==0.1.0
+# Security shim, not an SK package (2026-12-11). orjson has four advisories with
+# no fixed release and an unresponsive maintainer (Trail of Bits, 2026-12-10:
+# PYSEC-2026-4403..4406). Its fleet requirers (scrapling, fpgen) cannot drop it,
+# so every host carries meteorjson, Trail of Bits' patched fork with the same
+# API, and meteorjson-orjson, a startup hook (.pth) that makes every
+# `import orjson` in the venv load meteorjson. The orjson distribution stays
+# installed only to satisfy their metadata; its code never loads.
+# tests/test_fleet_dependency_parity.py fails a lock with orjson but no shim.
+meteorjson==3.13.0
+meteorjson-orjson==0.1.0

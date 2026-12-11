@@ -323,9 +323,32 @@ def smoke(requirements: Path) -> int:
         print(f"  import {module:24} (mcp server) {'ok' if r.returncode == 0 else 'FAIL'}")
         if r.returncode:
             failures.append(f"import {module}: {r.stderr.strip().splitlines()[-1:]}")
+    failures.extend(orjson_redirect_failures())
     for f in failures:
         print(f"SMOKE_FAIL: {f}")
     return 1 if failures else 0
+
+
+def orjson_redirect_failures() -> list[str]:
+    """orjson has unfixed advisories (deploy/audit-ignore.txt): where its
+    distribution is installed, ``import orjson`` must load meteorjson."""
+    try:
+        metadata.distribution("orjson")
+    except metadata.PackageNotFoundError:
+        return []
+    r = subprocess.run(
+        [sys.executable, "-c", "import orjson; print(orjson.__name__)"],
+        capture_output=True,
+        text=True,
+    )
+    loaded = r.stdout.strip() if r.returncode == 0 else "import failed"
+    print(f"  import orjson -> {loaded}")
+    if loaded != "meteorjson":
+        return [
+            f"import orjson loads {loaded}, not meteorjson: "
+            "the meteorjson-orjson redirect is missing"
+        ]
+    return []
 
 
 def main(argv: list[str]) -> int:

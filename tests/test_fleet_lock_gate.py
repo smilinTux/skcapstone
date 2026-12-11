@@ -213,3 +213,21 @@ def test_audit_ignores_cli_prints_args(tmp_path):
     )
     assert out.returncode == 0
     assert out.stdout.strip() == "--ignore-vuln PYSEC-2026-1"
+
+
+def test_orjson_redirect_check(monkeypatch):
+    class Done:
+        def __init__(self, out, code=0):
+            self.stdout, self.returncode = out, code
+
+    monkeypatch.setattr(gate.metadata, "distribution", lambda name: object())
+    monkeypatch.setattr(gate.subprocess, "run", lambda *a, **k: Done("meteorjson\n"))
+    assert gate.orjson_redirect_failures() == []
+    monkeypatch.setattr(gate.subprocess, "run", lambda *a, **k: Done("orjson\n"))
+    assert "redirect is missing" in gate.orjson_redirect_failures()[0]
+
+    def missing(name):
+        raise gate.metadata.PackageNotFoundError(name)
+
+    monkeypatch.setattr(gate.metadata, "distribution", missing)
+    assert gate.orjson_redirect_failures() == []

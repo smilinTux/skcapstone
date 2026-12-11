@@ -9,13 +9,16 @@
 # fixed release exists and the lock moves to it.
 #
 # orjson, every release through 3.13.0 (newest), no fixed version, published
-# 2026-12-08 to 2026-12-10. Fleet requirer: scrapling (chiap08, chiap04 only),
-# which needs orjson>=3.11.8 and uses it only in scrapling.spiders, a crawl
-# framework no fleet service runs. The lock caps orjson<3.12, which removes
-# PYSEC-2026-4404 (the 3.12+ compact dumps() overflow) entirely.
-PYSEC-2026-4403  orjson  2027-01-11  loads() key hash collision; spiders loads only its own cache files
+# 2026-12-08 to 2026-12-10, maintainer unresponsive since August (Trail of Bits,
+# CERT VU#691395). The orjson DISTRIBUTION stays in the lock only because
+# scrapling and fpgen require it; meteorjson-orjson (deploy/fleet-requirements.in)
+# makes every `import orjson` load meteorjson, Trail of Bits' patched fork, so
+# the vulnerable code never loads. The cap below 3.12 also removes
+# PYSEC-2026-4404. Review by 2027-01-11: drop these lines once orjson ships a
+# fix, or once scrapling and fpgen no longer need it.
+PYSEC-2026-4403  orjson  2027-01-11  loads() key hash collision; imports redirected to meteorjson
 GHSA-8w9h-qcf8-jg86  orjson  2027-01-11  alias of PYSEC-2026-4403
-PYSEC-2026-4405  orjson  2027-01-11  loads() use-after-free on a released memoryview; scrapling never passes a memoryview
+PYSEC-2026-4405  orjson  2027-01-11  loads() use-after-free on a released memoryview; imports redirected to meteorjson
 GHSA-xx49-6mph-j9xm  orjson  2027-01-11  alias of PYSEC-2026-4405
-PYSEC-2026-4406  orjson  2027-01-11  dumps() overflow closing nested arrays; spiders dumps crawl results, no fleet service runs it
+PYSEC-2026-4406  orjson  2027-01-11  dumps() overflow closing nested arrays; imports redirected to meteorjson
 GHSA-x24x-6cph-g679  orjson  2027-01-11  alias of PYSEC-2026-4406
