@@ -219,6 +219,38 @@ def test_verify_rejects_system_site_packages_and_wrong_interpreter(clean_prefix)
     assert "interpreter differs from the pinned python sha256" in findings
 
 
+def test_verify_accepts_a_compatible_interpreter_build(clean_prefix):
+    prefix, _site, manifest, lock = clean_prefix
+    before = (prefix / STATE_NAME).read_bytes()
+    rebuilt = {
+        "sha256": "0" * 64,
+        "sha256_compatible": [hashlib.sha256(b"pinned interpreter").hexdigest()],
+    }
+    manifest = {**manifest, "python": rebuilt}
+    findings = qualify_env.verify(prefix, manifest, lock)
+    assert "interpreter differs from the pinned python sha256" not in findings
+    # The state record carries the canonical pin, never the host's own build.
+    assert qualify_env.state_for(prefix, manifest)["python_sha256"] == "0" * 64
+    assert before != qualify_env.state_bytes(qualify_env.state_for(prefix, manifest))
+
+
+def test_manifest_rejects_a_malformed_compatible_digest(tmp_path):
+    manifest = json.loads(qualify_env.MANIFEST.read_text())
+    path = tmp_path / "manifest.json"
+    for bad in ("e" * 64, ["not-a-digest"], [1]):
+        manifest["python"]["sha256_compatible"] = bad
+        path.write_text(json.dumps(manifest))
+        with pytest.raises(qualify_env.QualifyEnvError):
+            qualify_env.load_manifest(path)
+
+
+def test_committed_compatible_builds_are_one_python_version():
+    python = qualify_env.load_manifest()["python"]
+    digests = qualify_env.python_digests(qualify_env.load_manifest())
+    assert python["sha256"] in digests
+    assert len(digests) == 1 + len(python.get("sha256_compatible", []))
+
+
 def test_state_record_is_host_and_skcapstone_neutral(clean_prefix):
     prefix, site, manifest, _lock = clean_prefix
     before = (prefix / STATE_NAME).read_bytes()
@@ -264,6 +296,7 @@ def test_cli_verify_reports_findings(tmp_path, capsys):
 def test_build_refuses_a_different_interpreter(tmp_path):
     manifest = json.loads(qualify_env.MANIFEST.read_text())
     manifest["python"]["sha256"] = "0" * 64
+    manifest["python"]["sha256_compatible"] = []
     path = tmp_path / "manifest.json"
     path.write_text(json.dumps(manifest))
     if not Path(manifest["python"]["path"]).exists():
