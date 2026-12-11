@@ -49,6 +49,43 @@ def _serialized_line(event: dict[str, object]) -> str:
     return line + "\n"
 
 
+# Seat-cycle JSONL files live in the synced coordination tree. They grew without
+# bound (link.health.jsonl reached 21 MB by 2026-12-10), and syncthing re-hashes
+# the whole file on every append. Past the cap, keep only the newest lines.
+JSONL_CAP_BYTES = 2 * 1024 * 1024
+JSONL_KEEP_BYTES = 1024 * 1024
+
+
+def trim_jsonl_tail(
+    lines: list[str], cap: int | None = None, keep: int | None = None
+) -> list[str] | None:
+    """Newest lines totalling at most *keep* bytes, or None while under *cap*."""
+    cap = JSONL_CAP_BYTES if cap is None else cap
+    keep = JSONL_KEEP_BYTES if keep is None else keep
+    total = sum(len(line.encode("utf-8")) for line in lines)
+    if total <= cap:
+        return None
+    kept: list[str] = []
+    size = 0
+    for line in reversed(lines):
+        size += len(line.encode("utf-8"))
+        if size > keep:
+            break
+        kept.append(line)
+    kept.reverse()
+    return kept
+
+
+def write_lines_atomic(path: Path, lines: list[str]) -> None:
+    """Replace *path* with *lines* through a temp file and rename."""
+    tmp = path.with_name(f".{path.name}.trim-{os.getpid()}")
+    with tmp.open("w", encoding="utf-8") as out:
+        out.writelines(lines)
+        out.flush()
+        os.fsync(out.fileno())
+    os.replace(tmp, path)
+
+
 @dataclass(frozen=True)
 class ProcessGeneration:
     """Exact Linux process generation evidence for a cycle owner."""
@@ -200,10 +237,18 @@ class SeatCycleGuard:
             fcntl.flock(receipt_file.fileno(), fcntl.LOCK_EX)
             try:
                 receipt_file.seek(0)
+                existing_lines = []
                 for existing in receipt_file:
                     parsed = json.loads(existing)
                     if not isinstance(parsed, dict):
                         raise ValueError("receipt line is not a JSON object")
+                    existing_lines.append(existing)
+                kept = trim_jsonl_tail(existing_lines)
+                if kept is not None:
+                    # Over the cap: rewrite with the newest lines. An unfinished
+                    # start is always recent, so it stays in the kept tail.
+                    write_lines_atomic(self.receipt_path, kept + [line])
+                    return
                 receipt_file.seek(0, os.SEEK_END)
                 receipt_file.write(line)
                 receipt_file.flush()
