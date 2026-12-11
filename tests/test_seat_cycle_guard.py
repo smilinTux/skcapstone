@@ -174,3 +174,39 @@ def test_seats_have_independent_locks(tmp_path: Path) -> None:
     assert link.lock_path != mero.lock_path
     assert link.run(lambda _cycle_id: "link").value == "link"
     assert mero.run(lambda _cycle_id: "mero").value == "mero"
+
+
+# -- JSONL tail trim (seat-cycle files are in the synced tree) ---------------
+
+def test_trim_jsonl_tail_is_none_under_cap():
+    from skcapstone.seat_cycle_guard import trim_jsonl_tail
+
+    assert trim_jsonl_tail(['{"a":1}\n'] * 10, cap=1000, keep=500) is None
+
+
+def test_trim_jsonl_tail_keeps_newest_within_keep():
+    from skcapstone.seat_cycle_guard import trim_jsonl_tail
+
+    lines = [f'{{"n":{i:04d}}}\n' for i in range(200)]  # 11 bytes each
+    kept = trim_jsonl_tail(lines, cap=1000, keep=110)
+    assert kept == lines[-10:]
+
+
+def test_append_receipt_trims_an_oversized_file(tmp_path, monkeypatch):
+    import json as _json
+
+    import skcapstone.seat_cycle_guard as g
+
+    monkeypatch.setattr(g, "JSONL_CAP_BYTES", 2000)
+    monkeypatch.setattr(g, "JSONL_KEEP_BYTES", 600)
+    guard = g.SeatCycleGuard(tmp_path, "link")
+    for i in range(100):
+        guard._append_receipt({"event": "noise", "i": i})
+    size = guard.receipt_path.stat().st_size
+    assert size <= 2000 + 100
+    events = guard._receipts()
+    assert events[-1]["i"] == 99
+    assert all(isinstance(e, dict) for e in events)
+    assert len(events) < 100
+    assert not list(tmp_path.glob(".*trim-*"))
+    _json.dumps(events)

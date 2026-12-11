@@ -26,7 +26,13 @@ from .link_review_work import load_review_work, reconcile_review_work_batch
 from .mero_census import run_blocker_census
 from .receipt_output import condense_dispatcher_output
 from .seat_boundaries import BoundaryError
-from .seat_cycle_guard import CycleResult, SeatCycleGuard
+from .seat_cycle_guard import (
+    JSONL_CAP_BYTES,
+    CycleResult,
+    SeatCycleGuard,
+    trim_jsonl_tail,
+    write_lines_atomic,
+)
 from .seat_mail import poll_mail, startup_hello
 
 #: The seats this entrypoint runs. A narrower set than
@@ -136,8 +142,18 @@ def _append_health(home: Path, summary: CycleSummary) -> None:
     path = _health_path(home, summary.seat)
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = _condensed_receipt_payload({"at": _now(), **asdict(summary)})
+    line = json.dumps(payload, sort_keys=True, separators=(",", ":")) + "\n"
+    try:
+        oversized = path.stat().st_size > JSONL_CAP_BYTES
+    except OSError:
+        oversized = False
+    if oversized:
+        with path.open(encoding="utf-8") as stream:
+            kept = trim_jsonl_tail(stream.readlines()) or []
+        write_lines_atomic(path, kept + [line])
+        return
     with path.open("a", encoding="utf-8") as stream:
-        stream.write(json.dumps(payload, sort_keys=True, separators=(",", ":")) + "\n")
+        stream.write(line)
 
 
 def run_cycle(
