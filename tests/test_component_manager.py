@@ -508,3 +508,72 @@ class TestComponentManagerAutoRestart:
         stop.set()
         for t in threads:
             t.join(timeout=1)
+
+
+class TestSupersededThreads:
+    """#1400: a heartbeat timeout on a slow loop must not leave two copies running."""
+
+    def test_replaced_slow_loop_exits_at_next_heartbeat(self):
+        stop = threading.Event()
+        mgr = ComponentManager(stop)
+        stuck = threading.Event()
+        release = threading.Event()
+        live: dict[int, int] = {}
+
+        def loop():
+            first = not stuck.is_set()
+            stuck.set()
+            while not stop.is_set():
+                mgr.heartbeat("slow")
+                me = threading.get_ident()
+                live[me] = live.get(me, 0) + 1
+                if first:
+                    release.wait(5)  # a long push: slow, not dead
+                else:
+                    stop.wait(0.01)
+
+        mgr.register("slow", loop, heartbeat_timeout=1)
+        old = mgr._launch("slow", loop)
+        assert stuck.wait(2)
+        # the watchdog decided it is dead and starts a replacement
+        mgr.mark_dead("slow", "heartbeat timeout")
+        mgr._check_components()
+        new = mgr._threads["slow"]
+        assert new is not old
+        release.set()
+        old.join(2)
+        assert not old.is_alive()  # ended at its next heartbeat
+        assert new.is_alive()
+        assert mgr.snapshot()["slow"]["status"] == "alive"
+        assert mgr._superseded == set()
+        stop.set()
+        new.join(2)
+
+    def test_replaced_thread_that_crashes_does_not_kill_its_replacement(self):
+        stop = threading.Event()
+        mgr = ComponentManager(stop)
+        go = threading.Event()
+
+        def crashing():
+            go.wait(5)
+            raise RuntimeError("late failure")
+
+        def steady():
+            while not stop.is_set():
+                mgr.heartbeat("c")
+                stop.wait(0.01)
+
+        mgr.register("c", steady)
+        old = mgr._launch("c", crashing)
+        new = mgr._launch("c", steady)
+        go.set()
+        old.join(2)
+        assert mgr.snapshot()["c"]["status"] == "alive"
+        assert mgr._superseded == set()
+        stop.set()
+        new.join(2)
+
+    def test_heartbeat_from_current_thread_never_raises(self):
+        mgr = ComponentManager(threading.Event())
+        mgr.register("poll", lambda: None)
+        mgr.heartbeat("poll")
