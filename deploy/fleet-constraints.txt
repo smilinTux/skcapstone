@@ -132,7 +132,7 @@ nvidia-nvtx==13.0.85 ; (platform_machine == 'aarch64' and sys_platform == 'linux
 openai==3.3.1
 openpyxl==3.1.5
 opentelemetry-api==1.45.2
-orjson==3.13.0
+orjson==3.11.9
 packaging==26.3
 patchright==1.64.4
 pathspec==1.1.1
