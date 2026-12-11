@@ -11,6 +11,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import logging
 import math
 import os
 import re
@@ -98,6 +99,7 @@ FORBIDDEN_KEYS = frozenset(
     }
 )
 REDACTED = "[REDACTED]"
+logger = logging.getLogger(__name__)
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,159}$")
 
 
@@ -473,22 +475,102 @@ class OutboxEntry:
 
 
 class AppendOnlyOutbox:
-    """A single-writer, append-only JSONL outbox with retention visibility."""
+    """A single-writer, append-only JSONL outbox with retention visibility.
+
+    Records are only ever appended while the outbox is open. Two things happen
+    at open time, before the file is read:
+
+    * A torn tail (a last line with no newline, left by an append that a crash
+      or a full disk interrupted) is cut off. Every append writes its whole line
+      and fsyncs, so an unterminated line was never committed. Refusing to load
+      over it stopped the fleet collector for days (noroc2027, 2026-12-06).
+    * With ``max_bytes`` set, a file larger than that is compacted to its newest
+      ``keep_bytes`` of whole records, and acknowledgements whose record went
+      with the head are dropped. The collector only needs recent records (its
+      natural keys carry the collection second), and reading a 46 MB history on
+      every 5 minute run cost 1.6 s of CPU for nothing.
+    """
 
     def __init__(
-        self, path: str | os.PathLike[str] | None = None, *, retention_days: int = 395
+        self,
+        path: str | os.PathLike[str] | None = None,
+        *,
+        retention_days: int = 395,
+        max_bytes: int | None = None,
+        keep_bytes: int | None = None,
     ) -> None:
         if retention_days < 1:
             raise SKRSIError("retention_days must be positive")
+        if max_bytes is not None and max_bytes < 1:
+            raise SKRSIError("max_bytes must be positive")
         self.path = Path(path) if path else None
         self.retention_days = retention_days
+        self.max_bytes = max_bytes
+        self.keep_bytes = keep_bytes if keep_bytes is not None else (max_bytes or 0) // 4
         self._entries: list[OutboxEntry] = []
         self._by_key: dict[str, OutboxEntry] = {}
         self._lock = threading.Lock()
         if self.path:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             if self.path.exists():
+                self._repair_torn_tail()
+                if self.max_bytes is not None and self.path.stat().st_size > self.max_bytes:
+                    self._compact()
                 self._load()
+
+    def _repair_torn_tail(self) -> None:
+        assert self.path is not None
+        raw = self.path.read_bytes()
+        if not raw or raw.endswith(b"\n"):
+            return
+        cut = raw.rfind(b"\n") + 1
+        try:
+            json.loads(raw[cut:])
+        except ValueError:
+            logger.warning(
+                "skrsi outbox %s: dropping a torn last line (%d bytes)", self.path, len(raw) - cut
+            )
+            with self.path.open("r+b") as handle:
+                handle.truncate(cut)
+                handle.flush()
+                os.fsync(handle.fileno())
+            return
+        with self.path.open("ab") as handle:
+            handle.write(b"\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+
+    def _compact(self) -> None:
+        assert self.path is not None
+        raw = self.path.read_bytes()
+        tail = raw[-self.keep_bytes :] if self.keep_bytes > 0 else b""
+        if len(tail) < len(raw):
+            tail = tail[tail.find(b"\n") + 1 :] if b"\n" in tail else b""
+        lines = tail.splitlines()
+        records: set[str] = set()
+        kept: list[bytes] = []
+        for line in lines:
+            data = json.loads(line)
+            if data.get("kind") == "ack":
+                if data.get("idempotency_key") in records:
+                    kept.append(line)
+                continue
+            records.add(data.get("idempotency_key"))
+            kept.append(line)
+        body = b"".join(line + b"\n" for line in kept)
+        temp = self.path.with_name(f".{self.path.name}.compact-{os.getpid()}")
+        with temp.open("wb") as handle:
+            handle.write(body)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temp, self.path)
+        logger.info(
+            "skrsi outbox %s: compacted %d to %d bytes (%d records)",
+            self.path,
+            len(raw),
+            len(body),
+            len(records),
+        )
 
     def _load(self) -> None:
         assert self.path is not None
