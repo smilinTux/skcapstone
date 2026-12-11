@@ -63,6 +63,7 @@ DATA = Path(__file__).resolve().parents[1] / "data"
 MANIFEST = DATA / "qualify-env.json"
 LOCK = DATA / "qualify-env.lock.txt"
 MANIFEST_SCHEMA = "skfleet.qualify-env/v1"
+_PYTHON_KEYS = frozenset({"path", "version", "sha256", "sha256_compatible"})
 # v2: VCS-built direct pins (skharness) get a host-independent version string.
 # Bumping the schema makes every existing prefix rebuild once.
 STATE_SCHEMA = "skfleet.qualify-env-state/v2"
@@ -98,7 +99,7 @@ def load_manifest(path: Path = MANIFEST, lock: Path = LOCK) -> dict:
     if (
         set(value) != {"schema", "python", "sklegal", "direct", "lock_sha256", "platform"}
         or not isinstance(python, dict)
-        or set(python) != {"path", "version", "sha256"}
+        or not {"path", "version", "sha256"} <= set(python) <= _PYTHON_KEYS
         or not str(python["path"]).startswith("/usr/bin/python3.")
         or not isinstance(sklegal, dict)
         or set(sklegal) != {"repository", "fetch", "revision", "uv_lock_sha256"}
@@ -109,12 +110,29 @@ def load_manifest(path: Path = MANIFEST, lock: Path = LOCK) -> dict:
         or not isinstance(value["platform"], str)
     ):
         raise QualifyEnvError("invalid qualify-env manifest")
-    for digest in (python["sha256"], sklegal["uv_lock_sha256"], value["lock_sha256"]):
+    compatible = python.get("sha256_compatible", [])
+    if not isinstance(compatible, list):
+        raise QualifyEnvError("invalid qualify-env manifest")
+    for digest in (python["sha256"], *compatible, sklegal["uv_lock_sha256"], value["lock_sha256"]):
         if not isinstance(digest, str) or not _HEX64.fullmatch(digest):
             raise QualifyEnvError("invalid qualify-env manifest digest")
     if sha256_bytes(lock.read_bytes()) != value["lock_sha256"]:
         raise QualifyEnvError("qualify-env lock does not match its manifest digest")
     return value
+
+
+def python_digests(manifest: dict) -> frozenset[str]:
+    """Every interpreter build the manifest accepts.
+
+    ``sha256`` is the canonical pin and the one the state record carries, so the
+    qualification fingerprint stays the same on every host. ``sha256_compatible``
+    lists other builds of the same CPython version (a distro security rebuild),
+    so one host taking an Ubuntu python3.12 update does not halt the whole chi
+    rollout while a host on another release still has the old build (2026-12-06:
+    0ubuntu0.18 on the chiap hosts, ziowk01 on resolute still on 0ubuntu0.17).
+    """
+    python = manifest["python"]
+    return frozenset([python["sha256"], *python.get("sha256_compatible", [])])
 
 
 def lock_pins(raw: bytes) -> dict[str, str]:
@@ -212,7 +230,7 @@ def verify(prefix: Path, manifest: dict | None = None, lock: Path = LOCK) -> lis
     python = prefix / "bin/python"
     try:
         target = python.resolve(strict=True)
-        if sha256_bytes(target.read_bytes()) != manifest["python"]["sha256"]:
+        if sha256_bytes(target.read_bytes()) not in python_digests(manifest):
             findings.append("interpreter differs from the pinned python sha256")
     except OSError:
         findings.append("interpreter is missing")
@@ -419,7 +437,7 @@ def build(
     """Idempotently build ``prefix``; rebuild atomically when the pinned inputs change."""
     manifest = load_manifest(manifest_path, lock)
     interpreter = Path(manifest["python"]["path"])
-    if sha256_bytes(interpreter.read_bytes()) != manifest["python"]["sha256"]:
+    if sha256_bytes(interpreter.read_bytes()) not in python_digests(manifest):
         raise QualifyEnvError("host interpreter differs from the pinned python sha256")
     if prefix.is_symlink() or prefix.parent.is_symlink():
         raise QualifyEnvError("qualify-env prefix is redirected")
