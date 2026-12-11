@@ -178,6 +178,7 @@ def test_seats_have_independent_locks(tmp_path: Path) -> None:
 
 # -- JSONL tail trim (seat-cycle files are in the synced tree) ---------------
 
+
 def test_trim_jsonl_tail_is_none_under_cap():
     from skcapstone.seat_cycle_guard import trim_jsonl_tail
 
