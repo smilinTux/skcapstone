@@ -44,6 +44,16 @@ ROLLED_STATE="${SKFLEET_AUTO_ROLLOUT_STATE:-${XDG_STATE_HOME:-$HOME/.local/state
 # episode (deduped by source-ref) and send an ESCALATE skmail.
 HALT_STREAK="$(dirname "$ROLLED_STATE")/halt-streak"
 HALT_ESCALATE="${SKFLEET_AUTO_ROLLOUT_HALT_ESCALATE:-5}"
+# Backoff after a HALT. Retrying the same main every 2 minute tick re-ran the
+# canary's full deploy and gate 3 times per tick: 1931 runs from 2026-12-06 to
+# 12-11 for one stale interpreter pin, about 17 s of CPU, three ssh deploys
+# and a failed unit (OnFailure alert) each time. Now the wait before the same
+# main is retried doubles from BACKOFF_BASE up to BACKOFF_MAX. A NEW main
+# (usually the fix) is tried at once, and deleting HALT_BACKOFF retries the
+# next tick (after fixing a host by hand). BACKOFF_BASE=0 turns it off.
+HALT_BACKOFF="$(dirname "$ROLLED_STATE")/halt-backoff"
+BACKOFF_BASE="${SKFLEET_AUTO_ROLLOUT_BACKOFF_BASE:-120}"
+BACKOFF_MAX="${SKFLEET_AUTO_ROLLOUT_BACKOFF_MAX:-3600}"
 # Reachability pre-filter: an unreachable host is skipped (and alerted once per
 # host per ALERT_EVERY seconds) instead of failing the whole ring. Per-host
 # rolled shas let a skipped host catch up on a later tick without re-rolling
@@ -100,6 +110,13 @@ rolled_sha=$(cat "$ROLLED_STATE" 2>/dev/null || true)
 if [ "$rolled_sha" = "$target" ]; then
   exit 0
 fi
+if [ -r "$HALT_BACKOFF" ]; then
+  read -r backoff_target backoff_until _ < "$HALT_BACKOFF" || true
+  if [ "${backoff_target:-}" = "$target" ] && [ "$(date +%s)" -lt "${backoff_until:-0}" ]; then
+    # Same main that halted, still inside its backoff: a quiet no-op, not a failure.
+    exit 0
+  fi
+fi
 if [ -z "$rolled_sha" ] && [ "$head" = "$target" ] && [ ! -d "$HOST_STATE" ]; then
   # First run with state tracking: trust the checkout once, then record it.
   mkdir -p "$(dirname "$ROLLED_STATE")" && printf '%s\n' "$target" > "$ROLLED_STATE"
@@ -138,6 +155,15 @@ record_halt() {
   fi
   count=$(( ${count:-0} + 1 ))
   mkdir -p "$(dirname "$HALT_STREAK")" && printf '%s %s %s\n' "$count" "${since:-$now}" "$host" > "$HALT_STREAK"
+  if [ "$BACKOFF_BASE" -gt 0 ]; then
+    local delay="$BACKOFF_BASE" i=1
+    while [ "$i" -lt "$count" ] && [ "$delay" -lt "$BACKOFF_MAX" ]; do
+      delay=$(( delay * 2 )); i=$(( i + 1 ))
+    done
+    [ "$delay" -gt "$BACKOFF_MAX" ] && delay="$BACKOFF_MAX"
+    printf '%s %s %s\n' "$target" "$(( $(date +%s) + delay ))" "$host" > "$HALT_BACKOFF"
+    log "backing off ${delay}s before retrying main ${target:0:8} (a new main retries at once; rm $HALT_BACKOFF to retry now)"
+  fi
   if [ "$count" -ge "$HALT_ESCALATE" ]; then
     local text="chi auto-rollout HALTED $count runs in a row since ${since:-$now} (latest at $host, main ${target:0:8}); hosts after $host keep an old main. Read: journalctl --user -u skfleet-auto-rollout on $(hostname -s), and $host readiness verdict. See reference_chi_auto_rollout_timer."
     log "ESCALATE: $text"
@@ -251,7 +277,7 @@ if [ "${#skipped[@]}" -gt 0 ]; then
 fi
 
 mkdir -p "$(dirname "$ROLLED_STATE")" && printf '%s\n' "$target" > "$ROLLED_STATE"
-rm -f "$HALT_STREAK"
+rm -f "$HALT_STREAK" "$HALT_BACKOFF"
 rm -rf "$HOST_STATE"
 log "ROLLED main ${target:0:8} to: ${rolled[*]}"
 notify "ROLLED main ${target:0:8}" "$subject -> ${rolled[*]} (gates passed)"
