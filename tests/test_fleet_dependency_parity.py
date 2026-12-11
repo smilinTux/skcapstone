@@ -36,6 +36,11 @@ SK_RUNTIME = (
 )
 
 
+#: Required on every host for security, not because skcapstone imports them:
+#: the meteorjson redirect for orjson (deploy/fleet-requirements.in).
+SECURITY_SHIMS = {"meteorjson", "meteorjson-orjson"}
+
+
 def _pins():
     """The SK pins: the required entries of the lock (deploy/fleet-requirements.in)."""
     return dp.load_constraints(REQUIREMENTS)
@@ -109,7 +114,9 @@ def test_pyproject_floor_never_exceeds_production_pin():
 def test_every_pyproject_sk_dependency_is_constrained():
     names = {canonicalize_name(r.name) for r in _project_requirements()}
     assert {canonicalize_name(n) for n in SK_RUNTIME} <= names
-    assert set(_pins()) <= names, "constraints pin a package pyproject does not depend on"
+    assert (
+        set(_pins()) - SECURITY_SHIMS <= names
+    ), "constraints pin a package pyproject does not depend on"
 
 
 def test_ci_installs_with_the_constraints_file():
@@ -303,3 +310,14 @@ class TestSkwhisperTracked:
         root = Path(__file__).resolve().parents[1]
         text = (root / "deploy" / "fleet-constraints.txt").read_text(encoding="utf-8")
         assert "skmemory==0.11.176" in text
+
+
+def test_orjson_in_the_lock_always_comes_with_the_meteorjson_redirect():
+    """orjson has unfixed advisories (PYSEC-2026-4403..4406). While anything in
+    the fleet still requires it, every host must carry the meteorjson-orjson
+    import redirect, so its code never loads (deploy/audit-ignore.txt)."""
+    lock, pins = _lock(), _pins()
+    if "orjson" not in lock:
+        return
+    for name in sorted(SECURITY_SHIMS):
+        assert name in pins, f"orjson is in the lock but {name} is not required on every host"

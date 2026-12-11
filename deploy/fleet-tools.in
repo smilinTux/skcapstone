@@ -24,11 +24,12 @@ boto3
 # the floor keeps any host that gets one on a fixed release.
 brotli>=1.2.1
 brotlicffi>=1.2.1.0
-# Security cap (2026-12-11): orjson 3.12.0 and 3.13.0 carry PYSEC-2026-4404
-# (GHSA-gxwc-9pfr-x84p, heap buffer overflow in the compact dumps() serializer);
-# 3.11.x does not. scrapling (chiap08, chiap04) is the only fleet requirer
-# (orjson>=3.11.8). Lift when an orjson release fixes it. The three advisories with
-# no fixed release anywhere are in deploy/audit-ignore.txt.
+# orjson (2026-12-11): every release is vulnerable (PYSEC-2026-4403..4406) and
+# none is fixed. Its code never runs on the fleet: meteorjson-orjson
+# (deploy/fleet-requirements.in) redirects every `import orjson` to meteorjson.
+# The cap below 3.12 stays as defense in depth for a process started with
+# `python -S`, which skips the redirect: it removes PYSEC-2026-4404, the 3.12+
+# compact dumps() overflow. The other three are in deploy/audit-ignore.txt.
 orjson<3.12
 browserforge
 build
