@@ -1,0 +1,1 @@
+GFS backup no longer re-archives `~/.skcapstone/snapshots` (the 2-hourly coordination ring, itself a backup) or `skcode/worktrees` (throwaway git checkouts). They made up about half of every nightly archive on noroc2027.
