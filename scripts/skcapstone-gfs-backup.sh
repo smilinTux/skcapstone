@@ -30,7 +30,7 @@ sk_notify() {
 #   Monthly (Grandfather) : keep 12   (promoted on the 1st)
 #   Yearly                : keep  2   (promoted on Jan 1)
 #
-# Compressed core is ~0.4-0.5 GB, so full rotation steady-state is ~15-18 GB.
+# Compressed core is ~0.4-0.6 GB, so full rotation steady-state is ~15-18 GB.
 #
 # Off-site (3-2-1, opt-in):  set  OFFSITE_DEST="<host>:<path>"  in
 #   ~/.skcapstone/config/backup.env  to also rsync the whole rotation to another
@@ -145,6 +145,10 @@ DAILY_FILE="$BACKUP_BASE/daily/skcapstone-state-${TS}.tar.gz"
 
 # Archive $HOME/.skcapstone as ".skcapstone/..." so restore is unambiguous.
 # NOTE: '*/backups' excludes this very GFS tree (no recursive nesting).
+# snapshots/ is the 2-hourly coordination ring (itself a backup; coordination/
+# is archived directly) and skcode/worktrees holds throwaway git checkouts that
+# Syncthing already refuses to replicate. Together they were ~1.2G raw of every
+# nightly archive on noroc2027 (2026-12-13).
 tar_rc=0
 tar -czf "$DAILY_FILE" -C "$HOME" \
   --exclude='.skcapstone/agent' \
@@ -156,6 +160,8 @@ tar -czf "$DAILY_FILE" -C "$HOME" \
   --exclude='*/memory/worship-sessions' \
   --exclude='*/memory/archive' \
   --exclude='*/backups' \
+  --exclude='.skcapstone/snapshots' \
+  --exclude='.skcapstone/skcode/worktrees' \
   --exclude='*/logs' \
   --exclude='*/skwhisper' \
   --exclude='*/voices' \
