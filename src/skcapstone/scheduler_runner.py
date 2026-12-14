@@ -37,6 +37,16 @@ from .scheduler_jobs import JobSpec
 logger = logging.getLogger("skcapstone.scheduler_runner")
 
 
+def _is_run_log_suffix(stamp: str) -> bool:
+    """True for the ``%Y%m%dT%H%M%SZ`` stamp that run log names end in."""
+    return (
+        len(stamp) == 16
+        and stamp[8] == "T"
+        and stamp[15] == "Z"
+        and (stamp[:8] + stamp[9:15]).isdigit()
+    )
+
+
 # ---------------------------------------------------------------------------
 # Public result type
 # ---------------------------------------------------------------------------
@@ -79,14 +89,52 @@ class JobRunner:
             automatically if it does not exist.
     """
 
-    def __init__(self, log_dir: Path) -> None:
+    #: Run logs kept per job. Every subprocess run writes a new timestamped
+    #: file and nothing ever removed them: noroc2027 had 42463 files (255M)
+    #: by 2026-12-13, 37814 of them from one 5-minute health check.
+    KEEP_LOGS_PER_JOB = 50
+
+    def __init__(self, log_dir: Path, keep_logs: int = KEEP_LOGS_PER_JOB) -> None:
         """Initialise the runner with a log directory.
 
         Args:
             log_dir: Writable directory for logs and lock files.  Will be
                 created (with parents) on first use.
+            keep_logs: Newest run logs to keep per job; older ones are
+                deleted after each run. ``0`` or less keeps everything.
         """
         self.log_dir = Path(log_dir)
+        self.keep_logs = keep_logs
+
+    def prune_logs(self, job_name: str) -> int:
+        """Delete all but the newest ``keep_logs`` run logs of one job.
+
+        Names are ``<job>-<UTC timestamp>.log``, so a name sort is a time
+        sort. A job whose name is a prefix of another (``foo`` and
+        ``foo-bar``) never touches the other's files: the suffix after
+        ``<job>-`` must be exactly one timestamp.
+
+        Returns:
+            Number of files removed. Never raises.
+        """
+        if self.keep_logs <= 0:
+            return 0
+        try:
+            logs = sorted(
+                p
+                for p in self.log_dir.glob(f"{job_name}-*.log")
+                if _is_run_log_suffix(p.name[len(job_name) + 1 : -4])
+            )
+        except OSError:
+            return 0
+        removed = 0
+        for old in logs[: -self.keep_logs]:
+            try:
+                old.unlink()
+                removed += 1
+            except OSError:
+                pass
+        return removed
 
     # ------------------------------------------------------------------
     # Overlap lock
@@ -418,6 +466,7 @@ class JobRunner:
             )
             out = (proc.stdout or "") + (proc.stderr or "")
             log_path.write_text(out, encoding="utf-8")
+            self.prune_logs(job.name)
             ok = proc.returncode == 0
             return JobResult(
                 ok=ok,

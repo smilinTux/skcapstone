@@ -381,13 +381,15 @@ elif [[ "$(uname)" == "Linux" ]] && command -v systemctl &>/dev/null; then
         # Syncthing desktop-tuning drop-in (machine-wide, agent-agnostic):
         # keeps the mesh's continuous sync deprioritised so it never starves
         # the active desktop session. Applies to whatever agent was just set up.
-        _SYNCTHING_DROPIN="$REPO_ROOT/systemd/syncthing.service.d/nice.conf"
-        if [[ -f "$_SYNCTHING_DROPIN" ]]; then
+        # db-retention.conf keeps tombstones 30 days instead of 15 months
+        # (v2 scanned ~265K of them on every index update, 2026-12-13).
+        for _SYNCTHING_DROPIN in "$REPO_ROOT"/systemd/syncthing.service.d/*.conf; do
+            [[ -f "$_SYNCTHING_DROPIN" ]] || continue
             mkdir -p "$_UNIT_DIR/syncthing.service.d"
-            cp "$_SYNCTHING_DROPIN" "$_UNIT_DIR/syncthing.service.d/nice.conf"
-            echo "  [OK] syncthing.service.d/nice.conf (desktop-courteous sync)"
+            cp "$_SYNCTHING_DROPIN" "$_UNIT_DIR/syncthing.service.d/"
+            echo "  [OK] syncthing.service.d/$(basename "$_SYNCTHING_DROPIN")"
             (( _installed++ ))
-        fi
+        done
 
         # bfq on spinning disks (machine-wide, needs sudo). The syncthing
         # drop-in above and skmemory-sync@ use IOSchedulingClass=idle, which the
