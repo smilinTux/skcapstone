@@ -1,0 +1,1 @@
+New default `syncthing.service.d/db-retention.conf` (installed by install.sh, checked by doctor `io:syncthing_db_retention`) keeps Syncthing v2 tombstones 30 days instead of 15 months. ~265K tombstones per device made v2's per-update need queries 97% of syncthing CPU. The drop-ins now ship in the wheel.

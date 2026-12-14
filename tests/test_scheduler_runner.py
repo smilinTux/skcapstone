@@ -237,3 +237,40 @@ def test_lock_is_scoped_per_job(tmp_path: Path):
     with runner.lock(JobSpec(name="j1", type="shell")) as first:
         with runner.lock(JobSpec(name="j2", type="shell")) as other:
             assert first and other
+
+
+def _touch_logs(d: Path, job: str, n: int) -> list[Path]:
+    out = []
+    for i in range(n):
+        p = d / f"{job}-202612{(i // 24) + 1:02d}T{i % 24:02d}0000Z.log"
+        p.write_text("x")
+        out.append(p)
+    return out
+
+
+def test_run_prunes_old_logs_of_that_job(tmp_path: Path):
+    old = _touch_logs(tmp_path, "hc", 10)
+    other = _touch_logs(tmp_path, "hc-other", 10)
+    lock = tmp_path / "hc.lock"
+    lock.write_text("{}")
+    job = JobSpec(name="hc", schedule="* * * * *", type="shell", command="echo ok")
+    assert JobRunner(log_dir=tmp_path, keep_logs=3).run(job).ok
+    kept = sorted(tmp_path.glob("hc-2*.log"))
+    assert len(kept) == 3
+    # newest is the run just written; two newest pre-existing survive
+    assert old[-1] in kept and old[-2] in kept and old[0] not in kept
+    # a job whose name extends this one, and the lock, are untouched
+    assert all(p.exists() for p in other)
+    assert lock.exists()
+
+
+def test_prune_keep_zero_keeps_everything(tmp_path: Path):
+    _touch_logs(tmp_path, "hc", 5)
+    assert JobRunner(log_dir=tmp_path, keep_logs=0).prune_logs("hc") == 0
+    assert len(list(tmp_path.glob("hc-*.log"))) == 5
+
+
+def test_default_keep_is_bounded(tmp_path: Path):
+    _touch_logs(tmp_path, "hc", 60)
+    runner = JobRunner(log_dir=tmp_path)
+    assert runner.prune_logs("hc") == 60 - JobRunner.KEEP_LOGS_PER_JOB

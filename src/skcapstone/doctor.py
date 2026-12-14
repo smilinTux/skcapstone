@@ -2894,6 +2894,27 @@ def _check_io_priority(
                 category="systemd",
             )
         )
+        retention = udir / "syncthing.service.d" / "db-retention.conf"
+        have = retention.is_file() and "STDBDELETERETENTIONINTERVAL=" in retention.read_text(
+            encoding="utf-8", errors="replace"
+        )
+        checks.append(
+            Check(
+                name="io:syncthing_db_retention",
+                description="Syncthing keeps deleted-file records 30 days, not 15 months",
+                passed=have,
+                detail=str(retention) if have else "missing (v2 default 10920h)",
+                fix=(
+                    ""
+                    if have
+                    else "re-run scripts/install.sh, or copy "
+                    "systemd/syncthing.service.d/db-retention.conf to "
+                    f"{retention.parent}/ then: systemctl --user daemon-reload && "
+                    "systemctl --user restart syncthing"
+                ),
+                category="systemd",
+            )
+        )
     return checks
 
 
