@@ -39,7 +39,12 @@ logger = logging.getLogger("skcapstone.scheduler_runner")
 
 def _is_run_log_suffix(stamp: str) -> bool:
     """True for the ``%Y%m%dT%H%M%SZ`` stamp that run log names end in."""
-    return len(stamp) == 16 and stamp[8] == "T" and stamp[15] == "Z" and (stamp[:8] + stamp[9:15]).isdigit()
+    return (
+        len(stamp) == 16
+        and stamp[8] == "T"
+        and stamp[15] == "Z"
+        and (stamp[:8] + stamp[9:15]).isdigit()
+    )
 
 
 # ---------------------------------------------------------------------------
