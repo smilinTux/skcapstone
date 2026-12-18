@@ -45,9 +45,9 @@ class TestPublishGating:
     def test_build_job_runs_twine_check(self, publish):
         assert "build" in publish["jobs"], "publish.yml must have a build job"
         runs = "\n".join(s.get("run", "") or "" for s in publish["jobs"]["build"].get("steps", []))
-        assert "twine check" in runs, (
-            "build job must run `twine check` as the artifact-integrity gate"
-        )
+        assert (
+            "twine check" in runs
+        ), "build job must run `twine check` as the artifact-integrity gate"
 
     def test_pypi_publish_gated_on_build(self, publish):
         job = publish["jobs"]["pypi-publish"]
@@ -61,13 +61,13 @@ class TestPublishGating:
         perms = job.get("permissions") or {}
         assert perms.get("id-token") == "write", "pypi-publish must request id-token: write (OIDC)"
         steps_blob = yaml.safe_dump(job.get("steps", []))
-        assert "TWINE_PASSWORD" not in steps_blob and "PYPI_TOKEN" not in steps_blob, (
-            "Trusted Publishing must not use a PyPI token"
-        )
+        assert (
+            "TWINE_PASSWORD" not in steps_blob and "PYPI_TOKEN" not in steps_blob
+        ), "Trusted Publishing must not use a PyPI token"
         uses = " ".join(s.get("uses", "") or "" for s in job.get("steps", []))
-        assert "pypa/gh-action-pypi-publish" in uses, (
-            "pypi-publish must publish via pypa/gh-action-pypi-publish (OIDC)"
-        )
+        assert (
+            "pypa/gh-action-pypi-publish" in uses
+        ), "pypi-publish must publish via pypa/gh-action-pypi-publish (OIDC)"
 
     def test_release_waits_for_python_311_and_312(self, publish):
         tests = publish["jobs"]["tests"]
@@ -110,19 +110,19 @@ class TestPublishGating:
         """
         steps = publish["jobs"]["publish-npm"]["steps"]
         runs = "\n".join(s.get("run", "") or "" for s in steps)
-        assert "GITHUB_REF#refs/tags/v" in runs, (
-            "publish-npm must keep the tag -> package.json version sync"
-        )
-        assert "needs.tag.outputs.version" in str(steps), (
-            "a tag-job release must publish its own version"
-        )
+        assert (
+            "GITHUB_REF#refs/tags/v" in runs
+        ), "publish-npm must keep the tag -> package.json version sync"
+        assert "needs.tag.outputs.version" in str(
+            steps
+        ), "a tag-job release must publish its own version"
 
     def test_npm_publish_only_after_pypi_and_only_for_a_release(self, publish):
         job = publish["jobs"]["publish-npm"]
         needs = job["needs"] if isinstance(job["needs"], list) else [job["needs"]]
-        assert "pypi-publish" in needs, (
-            "the bridge must never be ahead of the PyPI release it calls"
-        )
+        assert (
+            "pypi-publish" in needs
+        ), "the bridge must never be ahead of the PyPI release it calls"
         cond = " ".join(str(job["if"]).split())
         assert "needs.pypi-publish.result == 'success'" in cond
         assert (
@@ -144,9 +144,9 @@ class TestCiHonesty:
     def test_masked_test_job_retired(self, ci):
         # The old masked test job is retired; pytest.yml is the honest
         # required check. ci.yml keeps only lint (advisory) and build.
-        assert "test" not in ci["jobs"], (
-            "ci.yml masked test job should be retired in favor of pytest.yml"
-        )
+        assert (
+            "test" not in ci["jobs"]
+        ), "ci.yml masked test job should be retired in favor of pytest.yml"
 
     def test_pytest_yml_is_honest_required_check(self):
         wf = _load("pytest.yml")

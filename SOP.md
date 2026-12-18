@@ -340,7 +340,8 @@ panes. Nothing else gates completion.
 
 **Package release (PyPI).** ⚠️ **Do not edit a version number anywhere.** There is no
 `version` field to bump in `pyproject.toml` (it is `dynamic = ["version"]`) and this
-repo has **no `package.json`** to mirror it into. The **tag is** the version.
+repo's `package.json` (the npm bridge, restored 2026-12-17) holds a `0.0.0` placeholder
+that `publish-npm` overwrites from the tag at release. The **tag is** the version.
 
 1. Record a changelog entry. Day to day that is a new `changelog.d/<slug>.md`
    fragment (see `changelog.d/README.md`); fold pending fragments into
@@ -763,8 +764,10 @@ skcapstone coord parity --check         # re-verify (exit non-zero on any residu
   `pyproject.toml` declares `dynamic = ["version"]`, so **the git tag IS the version**,
   derived at build time by `setuptools-scm` under `[tool.setuptools_scm]` with
   `tag_regex` restricted to release tags (this repo also carries non-semver tags that
-  would otherwise win). There is **no `package.json`** in this repo to mirror a version
-  into; earlier revisions of this SOP told you to bump one.
+  would otherwise win). The root `package.json` is the npm bridge
+  (`@smilintux/skcapstone`, a thin JS wrapper around the CLI); its `version` is a
+  `0.0.0` placeholder that `publish-npm` sets from the tag. Never bump it by hand;
+  earlier revisions of this SOP told you to.
   - Read the real version with `git describe --tags --match 'v[0-9]*'` or
     `skcapstone --version`, or check PyPI.
   - For reference only, at this revision: newest release tag `v0.15.14`, and an editable
@@ -793,8 +796,8 @@ checks:
     run: grep -qE 'rsa\.generate_private_key\(public_exponent=65537, key_size=2048\)' src/skcapstone/tls.py && grep -qxF '_KEY_FILENAME = "daemon.key"' src/skcapstone/tls.py
   - name: section 9 vault + fleet signing surfaces still exist
     run: test -f src/skcapstone/sync/vault.py && test -f src/skcapstone/fleet/signing.py && grep -qE '^\s+def _sign_manifest\(self' src/skcapstone/sync/vault.py && grep -qE '^def verify_payload\(' src/skcapstone/fleet/signing.py
-  - name: version stays setuptools-scm derived, no literal, and still no package.json
-    run: grep -qxF 'dynamic = ["version"]' pyproject.toml && ! grep -qE '^version\s*=' pyproject.toml && ! test -f package.json
+  - name: version stays setuptools-scm derived, no literal, and package.json is only the 0.0.0 npm placeholder
+    run: grep -qxF 'dynamic = ["version"]' pyproject.toml && ! grep -qE '^version\s*=' pyproject.toml && grep -q '"version": "0.0.0"' package.json
   - name: pytest.yml is still the real test gate and is not masked
     run: grep -qF 'python -m pytest tests/' .github/workflows/pytest.yml && grep -qF 'not integration and not e2e' .github/workflows/pytest.yml && ! grep -vE '^\s*#' .github/workflows/pytest.yml | grep -qE '\|\| true' && ! awk '/^  [^ ]/ {coverage=0} /^      - / {coverage=($0 == "      - name: Upload coverage")} !coverage && $0 !~ /^[[:space:]]*#/ {print}' .github/workflows/pytest.yml | grep -qE 'continue-on-error:\s*true'
   - name: ci.yml still runs NO tests, as section 4 warns
