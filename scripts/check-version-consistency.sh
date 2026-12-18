@@ -23,6 +23,12 @@ PY
 
 if [[ -f package.json ]]; then
     JS_VER=$("$PYTHON" -c "import json; print(json.load(open('package.json'))['version'])")
+    if [[ "$JS_VER" == "0.0.0" ]]; then
+        # The npm bridge keeps a placeholder; publish-npm writes the tag's
+        # version into package.json at release time.
+        echo "OK: setuptools-scm generated version ($PY_VER); package.json is the 0.0.0 placeholder set at publish"
+        exit 0
+    fi
     if [[ "$PY_VER" != "$JS_VER" ]]; then
         echo "FAIL: Version mismatch - setuptools-scm=$PY_VER package.json=$JS_VER" >&2
         exit 1

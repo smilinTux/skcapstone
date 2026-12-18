@@ -101,19 +101,34 @@ class TestPublishGating:
         # publish run failed while each PR stayed green.
         assert '["3.10","3.11","3.12","3.13","3.14"]' not in matrix_step["run"]
 
-    def test_npm_publish_job_is_retired(self, publish):
-        """The npm publish job was dropped; skcapstone is Python-first.
+    def test_npm_version_sync_preserved(self, publish):
+        """publish-npm came back (2026-12-17) as the thin JS bridge to the CLI.
 
-        This test used to assert publish-npm kept a tag -> package.json version
-        sync. That job was removed in "fix(ci): drop the broken npm publish job",
-        so the old assertion failed with KeyError on main. Pin the retirement
-        instead, so re-adding npm publishing is a deliberate act that updates
-        this test rather than a silent resurrection.
+        It was retired in #101 because it ran on main pushes and fed
+        'refs/heads/main' to npm version. It must keep the tag -> package.json
+        version sync, which package.json's 0.0.0 placeholder relies on.
         """
-        assert "publish-npm" not in publish["jobs"], (
-            "publish-npm was retired; if it is coming back, restore the "
-            "tag -> package.json version sync assertion with it"
-        )
+        steps = publish["jobs"]["publish-npm"]["steps"]
+        runs = "\n".join(s.get("run", "") or "" for s in steps)
+        assert (
+            "GITHUB_REF#refs/tags/v" in runs
+        ), "publish-npm must keep the tag -> package.json version sync"
+        assert "needs.tag.outputs.version" in str(
+            steps
+        ), "a tag-job release must publish its own version"
+
+    def test_npm_publish_only_after_pypi_and_only_for_a_release(self, publish):
+        job = publish["jobs"]["publish-npm"]
+        needs = job["needs"] if isinstance(job["needs"], list) else [job["needs"]]
+        assert (
+            "pypi-publish" in needs
+        ), "the bridge must never be ahead of the PyPI release it calls"
+        cond = " ".join(str(job["if"]).split())
+        assert "needs.pypi-publish.result == 'success'" in cond
+        assert (
+            "startsWith(github.ref, 'refs/tags/')" in cond
+            and "needs.tag.outputs.tagged == 'true'" in cond
+        ), "publish-npm must not run for a plain main push (the #101 failure)"
 
 
 class TestCiHonesty:
