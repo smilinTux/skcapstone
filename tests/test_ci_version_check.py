@@ -77,6 +77,13 @@ def test_matching_manifest_passes(tmp_path):
     assert "== package.json" in result.stdout
 
 
+def test_placeholder_manifest_passes(tmp_path):
+    # package.json carries 0.0.0; publish-npm writes the tag's version at release.
+    result = run_gate(tmp_path, "1.2.3", "0.0.0")
+    assert result.returncode == 0, result.stderr
+    assert "placeholder" in result.stdout
+
+
 def test_real_repo_resolves_a_version():
     """Exercise the real setuptools-scm against this checkout, not a fake."""
     pytest.importorskip("setuptools_scm")

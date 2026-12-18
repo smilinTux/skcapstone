@@ -1,18 +1,18 @@
 #!/usr/bin/env node
 /**
- * CLI bridge: forwards commands to the Python skcapstone CLI.
- * Usage: skcapstone-js status
+ * CLI bridge: forwards every argument, unchanged and without a shell, to the
+ * Python `skcapstone` CLI (pip install skcapstone).
+ * Usage: skcapstone-js --help
  */
 
-const { execSync } = require("child_process");
+const { spawnSync } = require("child_process");
 
-const args = process.argv.slice(2).join(" ");
-
-try {
-  const output = execSync(`skcapstone ${args}`, {
-    encoding: "utf-8",
-    stdio: "inherit",
-  });
-} catch (err) {
-  process.exit(err.status || 1);
+const r = spawnSync("skcapstone", process.argv.slice(2), { stdio: "inherit" });
+if (r.error) {
+  if (r.error.code === "ENOENT") {
+    console.error("skcapstone not found on PATH. Install the Python package: pip install skcapstone");
+    process.exit(127);
+  }
+  throw r.error;
 }
+process.exit(r.status === null ? 1 : r.status);
