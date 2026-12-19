@@ -1,0 +1,1 @@
+Dreaming has an opt-in `free_form` mode: an open prompt with no required sections or forbidden themes, no dedup or theme graduation, and the dream stored whole. New `short_term_share` and `exclude_memory_patterns` settings stop recent alerts and job output from filling the whole memory context. Defaults are unchanged.

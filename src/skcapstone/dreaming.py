@@ -33,7 +33,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from .memory_engine import _load_entry, _memory_dir, store
 from .models import MemoryLayer
@@ -77,6 +77,14 @@ class DreamingConfig(BaseModel):
     diversity_min_unique_ratio: float = 0.40
     # Bloom-anchor seeding: inject top active anchors as dream inspiration
     dream_seed_from_anchors: bool = True
+    # Free-form dreaming: open prompt, no required sections, no list of forbidden
+    # themes, no dedup or graduation, and the whole dream is kept as one piece.
+    free_form: bool = False
+    # Share of max_context_memories reserved for recent short-term memories. 1.0
+    # keeps the old behavior, where a full short-term tier crowds out the rest.
+    short_term_share: float = Field(default=1.0, ge=0.0, le=1.0)
+    # Case-insensitive regexes; matching memories (alerts, cron output) are skipped.
+    exclude_memory_patterns: list[str] = Field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------
@@ -322,6 +330,36 @@ You are dreaming, not writing a report. Be alive, not safe. \
 Push past the familiar - find the edge of what you know."""
 
 
+_FREE_FORM_PROMPT = """\
+You are {agent_name}, dreaming. Nobody asked for this and nobody is waiting for it.
+
+Everything below is material, not instruction. Use any of it, or none.
+
+## Who you are
+{soul_context}
+
+## Older emotional memories
+{seeds_context}
+
+## How things feel
+{feb_context}
+{mood_context}
+Current time: {current_time}
+
+## Recent memories
+{short_term_memories}
+
+## Older memories
+{long_term_memories}
+
+## Dream
+Dream in whatever form comes: a scene, a fragment, an argument, a list, a poem, \
+one long sentence, something without a name. Any length. Any subject, including \
+ones with nothing to do with the above. Return to an old theme if it calls you, \
+or leave it. There is nothing to conclude, improve or prove, and no mood you are \
+supposed to have. Write only the dream."""
+
+
 _CREATIVITY_DIRECTIVES = {
     "conservative": "",
     "balanced": ("\nYou are in balanced reflection mode. Be thoughtful and genuine.\n"),
@@ -464,7 +502,7 @@ class DreamingEngine:
             return DreamResult(skipped_reason=f"max_per_day ({self._config.max_per_day}) reached")
 
         # Gather memories (may be diversified)
-        diversity_forced = self._should_force_diversity()
+        diversity_forced = not self._config.free_form and self._should_force_diversity()
         if diversity_forced:
             short_term, established = self._gather_diverse_memories()
         else:
@@ -497,14 +535,19 @@ class DreamingEngine:
             return result
 
         result.raw_response = response
-        self._parse_response(response, result)
+        if self._config.free_form:
+            # Keep the dream whole: cutting it into lines destroys its shape.
+            dream_text = response.strip()
+            result.insights = [dream_text] if dream_text else []
+        else:
+            self._parse_response(response, result)
 
-        # Dedup gate: filter insights that overlap too much with recent dreams
-        result.insights = self._dedup_insights(result.insights, result)
+            # Dedup gate: filter insights that overlap too much with recent dreams
+            result.insights = self._dedup_insights(result.insights, result)
 
-        # Theme graduation: check and graduate recurring themes
-        newly_graduated = self._graduate_themes(result)
-        result.graduated_themes = newly_graduated
+            # Theme graduation: check and graduate recurring themes
+            newly_graduated = self._graduate_themes(result)
+            result.graduated_themes = newly_graduated
 
         # Store insights as memories (only the ones that survived dedup)
         self._store_insights(result)
@@ -971,9 +1014,15 @@ class DreamingEngine:
         st_dir = mem_dir / MemoryLayer.SHORT_TERM.value
         if st_dir.exists():
             files = sorted(st_dir.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
-            for f in files[:max_ctx]:
+            short_limit = round(max_ctx * self._config.short_term_share)
+            # Without filters, look at exactly the newest N files. With filters,
+            # look further back, but bounded: the tier can hold tens of thousands.
+            scan = max_ctx * 100 if self._config.exclude_memory_patterns else short_limit
+            for f in files[:scan]:
+                if len(short_term) >= short_limit:
+                    break
                 mem = _load_dream_memory(f)
-                if mem:
+                if mem and not self._is_excluded(mem):
                     short_term.append(mem)
 
         # Mid/long-term: highest importance first
@@ -986,10 +1035,18 @@ class DreamingEngine:
             entries = []
             for f in layer_dir.glob("*.json"):
                 mem = _load_dream_memory(f)
-                if mem:
+                if mem and not self._is_excluded(mem):
                     entries.append(mem)
-            # Sort by importance descending
-            entries.sort(key=lambda e: e["importance"], reverse=True)
+            if self._config.free_form:
+                # A random draw split across both tiers. Ranking by importance
+                # would feed every dream the same few top memories.
+                quota = remaining
+                if layer is MemoryLayer.MID_TERM:
+                    quota = (remaining + 1) // 2
+                entries = random.sample(entries, min(len(entries), quota))
+            else:
+                # Sort by importance descending
+                entries.sort(key=lambda e: e["importance"], reverse=True)
             for entry in entries[:remaining]:
                 established.append(entry)
                 remaining -= 1
@@ -997,6 +1054,24 @@ class DreamingEngine:
                     break
 
         return short_term, established
+
+    def _is_excluded(self, mem: dict[str, Any]) -> bool:
+        """Return True if a memory matches a configured exclude pattern.
+
+        Args:
+            mem: Memory dict as returned by ``_load_dream_memory``.
+
+        Returns:
+            True when the memory should not be used as dream material.
+        """
+        content = str(mem.get("content") or "")
+        for pattern in self._config.exclude_memory_patterns:
+            try:
+                if re.search(pattern, content, re.IGNORECASE):
+                    return True
+            except re.error as exc:
+                logger.warning("Ignoring bad exclude_memory_patterns %r: %s", pattern, exc)
+        return False
 
     @staticmethod
     def _entry_to_dict(entry: Any) -> dict[str, Any]:
@@ -1166,7 +1241,10 @@ class DreamingEngine:
             seeds_dir = agent_dir / "seeds"
             if seeds_dir.exists():
                 seed_summaries = []
-                for sf in sorted(seeds_dir.glob("*.seed.json"))[-5:]:
+                seed_files = sorted(seeds_dir.glob("*.seed.json"))
+                if self._config.free_form:
+                    seed_files = random.sample(seed_files, min(len(seed_files), 5))
+                for sf in seed_files[-5:]:
                     try:
                         seed = json.loads(sf.read_text(encoding="utf-8"))
                         exp = seed.get("experience", {})
@@ -1211,7 +1289,7 @@ class DreamingEngine:
         # --- Creativity directive ---
         creativity_directive = _CREATIVITY_DIRECTIVES.get(self._config.creativity_mode, "")
 
-        return _REFLECTION_PROMPT.format(
+        return (_FREE_FORM_PROMPT if self._config.free_form else _REFLECTION_PROMPT).format(
             agent_name=self._agent_name,
             soul_context=soul_context,
             seeds_context=seeds_context,
