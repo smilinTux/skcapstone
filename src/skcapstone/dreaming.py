@@ -83,7 +83,8 @@ class DreamingConfig(BaseModel):
     # Share of max_context_memories reserved for recent short-term memories. 1.0
     # keeps the old behavior, where a full short-term tier crowds out the rest.
     short_term_share: float = Field(default=1.0, ge=0.0, le=1.0)
-    # Case-insensitive regexes; matching memories (alerts, cron output) are skipped.
+    # Case-insensitive regexes, matched against each memory's text and each of its
+    # tags, and against seed files. Matches (alerts, private topics) are skipped.
     exclude_memory_patterns: list[str] = Field(default_factory=list)
 
 
@@ -1064,10 +1065,10 @@ class DreamingEngine:
         Returns:
             True when the memory should not be used as dream material.
         """
-        content = str(mem.get("content") or "")
+        texts = [str(mem.get("content") or ""), *map(str, mem.get("tags") or [])]
         for pattern in self._config.exclude_memory_patterns:
             try:
-                if re.search(pattern, content, re.IGNORECASE):
+                if any(re.search(pattern, text, re.IGNORECASE) for text in texts):
                     return True
             except re.error as exc:
                 logger.warning("Ignoring bad exclude_memory_patterns %r: %s", pattern, exc)
@@ -1242,6 +1243,14 @@ class DreamingEngine:
             if seeds_dir.exists():
                 seed_summaries = []
                 seed_files = sorted(seeds_dir.glob("*.seed.json"))
+                if self._config.exclude_memory_patterns:
+                    seed_files = [
+                        sf
+                        for sf in seed_files
+                        if not self._is_excluded(
+                            {"content": sf.read_text(encoding="utf-8", errors="replace")}
+                        )
+                    ]
                 if self._config.free_form:
                     seed_files = random.sample(seed_files, min(len(seed_files), 5))
                 for sf in seed_files[-5:]:

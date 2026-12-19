@@ -85,6 +85,31 @@ def test_bad_pattern_is_ignored(make_engine):
     assert engine._is_excluded({"content": "a quiet sea"}) is False
 
 
+def test_patterns_match_tags(make_engine):
+    engine = make_engine(exclude_memory_patterns=["^client$"])
+    assert engine._is_excluded({"content": "a plain note", "tags": ["x", "Client"]}) is True
+    assert engine._is_excluded({"content": "a plain note", "tags": ["clientele"]}) is False
+    assert engine._is_excluded({"content": "a plain note", "tags": None}) is False
+
+
+@pytest.mark.parametrize("free_form", [True, False])
+def test_patterns_skip_seeds(make_engine, tmp_path, free_form):
+    seeds = tmp_path / "agents" / "testagent" / "seeds"
+    seeds.mkdir(parents=True)
+    for name, summary in (("a", "a quiet sea"), ("b", "a PRIVATE matter")):
+        record = {"experience": {"summary": summary}}
+        (seeds / f"{name}.seed.json").write_text(json.dumps(record))
+
+    open_prompt = make_engine(free_form=free_form)._build_prompt([], [])
+    filtered = make_engine(free_form=free_form, exclude_memory_patterns=["private"])._build_prompt(
+        [], []
+    )
+
+    assert "a quiet sea" in open_prompt and "a PRIVATE matter" in open_prompt
+    assert "a quiet sea" in filtered
+    assert "a PRIVATE matter" not in filtered
+
+
 def test_free_prompt_has_no_sections_or_forbidden_themes(make_engine):
     engine = make_engine(free_form=True)
     engine._save_graduated_themes([{"theme": "never", "summary": "BANNED"}])
