@@ -68,6 +68,7 @@ from .errors_cmd import register_errors_commands  # noqa: E402
 from .export_cmd import register_export_commands  # noqa: E402
 from .gtd import register_gtd_commands  # noqa: E402
 from .housekeeping import register_housekeeping_commands  # noqa: E402
+from .pubsub_cmd import register_pubsub_commands  # noqa: E402
 from .identity_cmd import register_identity_commands  # noqa: E402
 from .itil import register_itil_commands  # noqa: E402
 from .joule_cmd import register_joule_commands  # noqa: E402
@@ -136,6 +137,7 @@ register_agent_profile_commands(main)
 register_mount_commands(main)
 register_crush_commands(main)
 register_housekeeping_commands(main)
+register_pubsub_commands(main)
 register_migrate_commands(main)
 register_consciousness_commands(main)
 register_metrics_commands(main)
