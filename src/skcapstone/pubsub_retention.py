@@ -82,7 +82,7 @@ class PurgeReport(BaseModel):
         )
 
 
-class _Budget(Exception):
+class _BudgetExhaustedError(Exception):
     """Internal: the time budget ran out."""
 
 
@@ -146,7 +146,7 @@ def purge_pubsub(
 
     def check_time() -> None:
         if deadline is not None and clock() > deadline:
-            raise _Budget
+            raise _BudgetExhaustedError
 
     def remove(path: str) -> bool:
         if dry_run:
@@ -241,7 +241,7 @@ def purge_pubsub(
         dead_letter = pubsub_dir / "dead-letter"
         if dead_letter.is_dir():
             sweep_dead_letter(str(dead_letter))
-    except _Budget:
+    except _BudgetExhaustedError:
         report.complete = False
         report.stopped_by = "time_budget"
 

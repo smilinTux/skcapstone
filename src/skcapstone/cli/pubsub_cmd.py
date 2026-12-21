@@ -93,4 +93,6 @@ def register_pubsub_commands(main: click.Group) -> None:
             f"{report.elapsed_seconds}s"
         )
         if not report.complete:
-            console.print(f"[yellow]incomplete: stopped by {report.stopped_by}; next run continues[/]")
+            console.print(
+                f"[yellow]incomplete: stopped by {report.stopped_by}; the next run continues[/]"
+            )
