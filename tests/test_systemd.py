@@ -16,6 +16,8 @@ from skcapstone.systemd import (
     ALL_UNITS,
     HEARTBEAT_SERVICE,
     HEARTBEAT_TIMER,
+    PUBSUB_PURGE_SERVICE,
+    PUBSUB_PURGE_TIMER,
     QUEUE_DRAIN_SERVICE,
     QUEUE_DRAIN_TIMER,
     READINESS_GATE_SERVICE,
@@ -279,16 +281,20 @@ class TestUnitConstants:
         assert QUEUE_DRAIN_SERVICE in ALL_UNITS
 
     def test_timer_units_list(self) -> None:
-        """TIMER_UNITS contains exactly the three timers."""
-        assert len(TIMER_UNITS) == 3
+        """TIMER_UNITS contains exactly the four timers."""
+        assert len(TIMER_UNITS) == 4
         assert HEARTBEAT_TIMER in TIMER_UNITS
         assert QUEUE_DRAIN_TIMER in TIMER_UNITS
         assert READINESS_GATE_TIMER in TIMER_UNITS
+        assert PUBSUB_PURGE_TIMER in TIMER_UNITS
 
     def test_all_units_count(self) -> None:
         """ALL_UNITS has the expected number of units (socket retired, card 36d11ec3;
-        readiness gate service+timer added, task-3-fix2)."""
-        assert len(ALL_UNITS) == 7
+        readiness gate service+timer added, task-3-fix2; pubsub purge
+        service+timer added)."""
+        assert len(ALL_UNITS) == 9
+        assert PUBSUB_PURGE_SERVICE in ALL_UNITS
+        assert PUBSUB_PURGE_TIMER in ALL_UNITS
 
     def test_retired_socket_not_installed(self) -> None:
         """The retired skcapstone-api.socket is no longer part of ALL_UNITS."""

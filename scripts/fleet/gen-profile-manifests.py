@@ -97,6 +97,13 @@ SEAT_CYCLE_TIMERS = [f"skfleet-{seat}.timer" for seat in ("link", "mero")] + [
 WT_GC_UNITS = ["skfleet-wt-gc.service", "skfleet-wt-gc.timer"]
 WT_GC_REQUIRED = ["skfleet-wt-gc.timer"]
 
+#: Hourly pub/sub retention (docs/PUBSUB.md). Required on every role that holds
+#: an skcapstone tree, since any of them can collect pubsub message files
+#: (skgateway publishes from Node, with no daemon to purge them). Permitted on
+#: the worker, where it is a no-op without a pubsub dir.
+PUBSUB_PURGE_UNITS = ["skcapstone-pubsub-purge.service", "skcapstone-pubsub-purge.timer"]
+PUBSUB_PURGE_REQUIRED = ["skcapstone-pubsub-purge.timer"]
+
 #: Seat services the control role permits but does not mandate.
 SEAT_ALLOWED_EXTRA = [f"skfleet-{seat}.service" for seat in ("link", "mero")] + [
     "skfleet-link-producer.service",
@@ -254,8 +261,13 @@ def build_control() -> dict:
                 "Niobe-live timers. " + _IGNORE_RULE + " " + _ADR_LINK
             ),
             "units": _units_block(
-                sorted(set(allowed) | set(SEAT_ALLOWED_EXTRA) | set(WT_GC_UNITS)),
-                CONTROL_ROLE_REQUIRED + WT_GC_REQUIRED,
+                sorted(
+                    set(allowed)
+                    | set(SEAT_ALLOWED_EXTRA)
+                    | set(WT_GC_UNITS)
+                    | set(PUBSUB_PURGE_UNITS)
+                ),
+                CONTROL_ROLE_REQUIRED + WT_GC_REQUIRED + PUBSUB_PURGE_REQUIRED,
                 MODEL_SERVING + SERIALIZED_SEAT_MUST_NOT + PAUSED_DISPATCHER_MUST_NOT,
             ),
             "unitsIgnore": sorted(DESKTOP_IGNORE),
@@ -283,8 +295,8 @@ def build_builder_standby() -> dict:
                 "source of comms pileups and outbox floods. " + _IGNORE_RULE + " " + _ADR_LINK
             ),
             "units": _units_block(
-                sorted(set(allowed) | set(WT_GC_UNITS)),
-                ["sknoded.service"] + WT_GC_REQUIRED,
+                sorted(set(allowed) | set(WT_GC_UNITS) | set(PUBSUB_PURGE_UNITS)),
+                ["sknoded.service"] + WT_GC_REQUIRED + PUBSUB_PURGE_REQUIRED,
                 sorted(set(CONTROL_PLANE_LOOPS) | set(MODEL_SERVING)),
             ),
             "unitsIgnore": sorted(DESKTOP_IGNORE),
@@ -312,7 +324,7 @@ def build_worker_gpu() -> dict:
                 "reached 83G. " + _IGNORE_RULE + " " + _ADR_LINK
             ),
             "units": _units_block(
-                sorted(set(allowed) | set(WT_GC_UNITS)),
+                sorted(set(allowed) | set(WT_GC_UNITS) | set(PUBSUB_PURGE_UNITS)),
                 ["skai-beellama.service"],
                 sorted(
                     set(CONTROL_PLANE_LOOPS)

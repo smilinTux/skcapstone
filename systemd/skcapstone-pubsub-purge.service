@@ -1,0 +1,22 @@
+[Unit]
+Description=SKCapstone pubsub retention (remove expired ~/.skcapstone/pubsub messages, bounded)
+Documentation=https://github.com/smilinTux/skcapstone/blob/main/docs/PUBSUB.md
+ConditionPathIsDirectory=%h/.skcapstone/pubsub
+
+[Service]
+Type=oneshot
+# Cheap by design (mtime first, parse budget, time budget), and still kept out
+# of the way of agent work.
+Nice=19
+IOSchedulingClass=idle
+ExecStart=%h/.skenv/bin/skcapstone pubsub purge --time-budget 300
+TimeoutStartSec=10min
+
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=%h/.skcapstone
+PrivateTmp=true
+
+Environment=PYTHONUNBUFFERED=1
+Environment=PATH=%h/.skenv/bin:/usr/local/bin:/usr/bin:/bin

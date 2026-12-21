@@ -53,6 +53,8 @@
       "allowed": [
         "sk-hls-retention.timer",
         "skcapstone-context.timer",
+        "skcapstone-pubsub-purge.service",
+        "skcapstone-pubsub-purge.timer",
         "skchat-app-web.service",
         "skchat-bridges.target",
         "skchat-daemon-jarvis.service",
@@ -83,6 +85,7 @@
         "whisper-stt.service"
       ],
       "required": [
+        "skcapstone-pubsub-purge.timer",
         "skfleet-wt-gc.timer",
         "sknoded.service"
       ]
