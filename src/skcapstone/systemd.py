@@ -57,6 +57,12 @@ QUEUE_DRAIN_TIMER = "skcomms-queue-drain.timer"
 # install path at all, and a seat unit does not.
 READINESS_GATE_SERVICE = "skfleet-readiness.service"
 READINESS_GATE_TIMER = "skfleet-readiness.timer"
+# Pub/sub retention (docs/PUBSUB.md). Universal for the same reason: any host
+# with ~/.skcapstone/pubsub collects message files, whoever publishes them
+# (skgateway writes them from Node, with no daemon involved), and the unit
+# is a no-op where that directory does not exist.
+PUBSUB_PURGE_SERVICE = "skcapstone-pubsub-purge.service"
+PUBSUB_PURGE_TIMER = "skcapstone-pubsub-purge.timer"
 
 # ALL_UNITS is hand-maintained on purpose, not derived from a glob of
 # data/systemd/*. That directory also ships role-scoped seat units
@@ -82,12 +88,14 @@ ALL_UNITS = [
     QUEUE_DRAIN_TIMER,
     READINESS_GATE_SERVICE,
     READINESS_GATE_TIMER,
+    PUBSUB_PURGE_SERVICE,
+    PUBSUB_PURGE_TIMER,
 ]
 
 # Units no longer shipped but still cleaned up on uninstall (see SOCKET_NAME).
 RETIRED_UNITS = [SOCKET_NAME]
 
-TIMER_UNITS = [HEARTBEAT_TIMER, QUEUE_DRAIN_TIMER, READINESS_GATE_TIMER]
+TIMER_UNITS = [HEARTBEAT_TIMER, QUEUE_DRAIN_TIMER, READINESS_GATE_TIMER, PUBSUB_PURGE_TIMER]
 
 SYSTEMD_USER_DIR = Path.home() / ".config" / "systemd" / "user"
 

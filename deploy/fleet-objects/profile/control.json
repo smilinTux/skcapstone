@@ -61,6 +61,8 @@
         "capauth-authz.service",
         "capauth-backup.timer",
         "skcapstone-dashboard.service",
+        "skcapstone-pubsub-purge.service",
+        "skcapstone-pubsub-purge.timer",
         "skcapstone.service",
         "skchat-app-web.service",
         "skchat-backup.timer",
@@ -114,6 +116,7 @@
       ],
       "required": [
         "capauth-authz.service",
+        "skcapstone-pubsub-purge.timer",
         "skcapstone.service",
         "skfleet-link-producer.timer",
         "skfleet-link.timer",

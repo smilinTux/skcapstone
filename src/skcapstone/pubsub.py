@@ -346,32 +346,28 @@ class PubSub:
         """Return the agent's current subscriptions."""
         return self._load_subscriptions()
 
-    def purge_expired(self) -> int:
-        """Remove expired messages from all topics.
+    def purge_expired(self, **budget: Any) -> int:
+        """Remove expired messages from all topics (and aged dead letters).
+
+        Delegates to :func:`skcapstone.pubsub_retention.purge_pubsub`, which
+        filters by file mtime first and parses only files inside the hard
+        cap, within a time and parse budget. ``skcapstone pubsub purge`` runs
+        the same sweep from a systemd timer, so retention does not depend on
+        this process.
+
+        Args:
+            **budget: Optional ``purge_pubsub`` keywords (``max_age_seconds``,
+                ``time_budget_seconds``, ``max_parse``).
 
         Returns:
-            Number of expired messages removed.
+            Number of files removed.
         """
-        removed = 0
-        if not self._topics_dir.is_dir():
-            return removed
+        from .pubsub_retention import purge_pubsub
 
-        for topic_dir in self._topics_dir.iterdir():
-            if not topic_dir.is_dir():
-                continue
-            for msg_file in topic_dir.glob("msg-*.json"):
-                try:
-                    data = json.loads(msg_file.read_text(encoding="utf-8"))
-                    msg = TopicMessage.model_validate(data)
-                    if msg.is_expired:
-                        msg_file.unlink()
-                        removed += 1
-                except (json.JSONDecodeError, Exception):
-                    pass
-
-        if removed:
-            logger.info("Purged %d expired messages", removed)
-        return removed
+        report = purge_pubsub(self._pubsub_dir, **budget)
+        if report.removed:
+            logger.info("Purged %d expired messages", report.removed)
+        return report.removed
 
     def status(self) -> dict[str, Any]:
         """Return pub/sub status summary."""

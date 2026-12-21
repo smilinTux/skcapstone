@@ -85,6 +85,7 @@ from .peer import register_peer_commands  # noqa: E402
 from .peers_dir import register_peers_dir_commands  # noqa: E402
 from .preflight_cmd import register_preflight_commands  # noqa: E402
 from .profile_cmd import register_profile_commands  # noqa: E402
+from .pubsub_cmd import register_pubsub_commands  # noqa: E402
 from .qualification import register_qualification_commands  # noqa: E402
 from .record_cmd import register_record_commands  # noqa: E402
 from .register_cmd import register_register_commands  # noqa: E402
@@ -136,6 +137,7 @@ register_agent_profile_commands(main)
 register_mount_commands(main)
 register_crush_commands(main)
 register_housekeeping_commands(main)
+register_pubsub_commands(main)
 register_migrate_commands(main)
 register_consciousness_commands(main)
 register_metrics_commands(main)

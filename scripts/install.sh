@@ -333,7 +333,8 @@ elif [[ "$(uname)" == "Linux" ]] && command -v systemctl &>/dev/null; then
                      skfleet-link-producer.service skfleet-link-producer.timer \
                      skfleet-link.service skfleet-link.timer \
                      skfleet-mero.service skfleet-mero.timer \
-                     skfleet-readiness.service skfleet-readiness.timer; do
+                     skfleet-readiness.service skfleet-readiness.timer \
+                     skcapstone-pubsub-purge.service skcapstone-pubsub-purge.timer; do
             _src="$REPO_ROOT/systemd/$_unit"
             if [[ -f "$_src" ]]; then
                 # Substitute agent name in non-template units
@@ -431,6 +432,7 @@ elif [[ "$(uname)" == "Linux" ]] && command -v systemctl &>/dev/null; then
             systemctl --user enable --now skcapstone.service 2>/dev/null && echo "  [STARTED] skcapstone" || true
             systemctl --user enable skcapstone-context.timer 2>/dev/null && echo "  [ENABLED] skcapstone-context.timer" || true
             systemctl --user enable skcomms-heartbeat.timer 2>/dev/null && echo "  [ENABLED] skcomms-heartbeat.timer" || true
+            systemctl --user enable --now skcapstone-pubsub-purge.timer 2>/dev/null && echo "  [ENABLED] skcapstone-pubsub-purge.timer" || true
             if [[ "$_skmemory_sync_installed" == "1" ]]; then
                 systemctl --user enable --now "skmemory-sync@${_AGENT_NAME}.timer" 2>/dev/null \
                     && echo "  [ENABLED] skmemory-sync@${_AGENT_NAME}.timer" \
