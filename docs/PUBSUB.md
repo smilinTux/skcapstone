@@ -43,7 +43,7 @@ How it stays cheap:
 | An unreadable file inside the cap is removed once its mtime is older than the default 24 h TTL. | |
 | `.msg-*.tmp` leftovers from an interrupted atomic write are removed after an hour. | |
 | `dead-letter/` (and up to two levels of subdirectories) is cleared by mtime only, at the same hard cap. | one `stat` per file |
-| The run stops after `--time-budget` seconds (the unit passes 300) and reports `complete: false`; the next run continues. Directories are streamed with `os.scandir`, never listed or sorted in memory. | bounded wall time |
+| The run stops after `--time-budget` seconds (CLI default 120; the unit passes 300 because it runs unattended at idle priority) and reports `complete: false`; the next run continues. Directories are streamed with `os.scandir`, never listed or sorted in memory. | bounded wall time |
 
 A message file's mtime is its publish time: both writers write a temp file and rename it,
 and Syncthing preserves mtimes. `PubSub.purge_expired()` uses the same function.
@@ -59,6 +59,12 @@ journalctl --user -u skcapstone-pubsub-purge.service -n 20
 
 The service has `ConditionPathIsDirectory=%h/.skcapstone/pubsub`, so on a host without the
 tree it is skipped, not failed.
+
+The unit assumes the default home, `~/.skcapstone`, like the other skcapstone user units.
+On a host that sets `SKCAPSTONE_HOME` elsewhere, add a drop-in
+(`systemctl --user edit skcapstone-pubsub-purge.service`) that overrides
+`ConditionPathIsDirectory=`, `ReadWritePaths=` and `ExecStart=` with
+`--home <that path>`; otherwise the unit is skipped there.
 
 How the timer gets installed:
 
