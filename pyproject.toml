@@ -102,7 +102,7 @@ fleet-qualify = [
     # carries a direct reference ("400 Can't have direct dependency"), which
     # kept skcapstone off PyPI after 0.15.181. v0.3.45 is tagged at 7409a1ab,
     # the commit the sealed qualify env (data/qualify-env.json) still builds.
-    "skharness==0.3.45",
+    "skharness==0.3.46",
     "ansible-core==2.21.3; python_version >= '3.12'",
     "ansible-core==2.19.11; python_version < '3.12'",
     "pytest>=7.0",
