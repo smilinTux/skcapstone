@@ -134,7 +134,7 @@ List all installed soul overlays.
 
 ```bash
 skcapstone soul list
-skcapstone soul list --agent casey
+skcapstone soul list --agent alex
 ```
 
 Shows each installed soul name, its category, and marks the currently active soul with `<- ACTIVE`.
@@ -191,7 +191,7 @@ The primary command. Searches for a blueprint, installs it if needed, and activa
 skcapstone soul swap the-attorney
 skcapstone soul swap batman
 skcapstone soul swap george-carlin --reason "comedy hour"
-skcapstone soul swap the-developer --agent casey
+skcapstone soul swap the-developer --agent alex
 ```
 
 **Search order:**
@@ -488,14 +488,14 @@ Every soul command supports the `--agent` / `-a` flag to target a specific agent
 
 ### How it works
 
-When `--agent casey` is passed (or `SKAGENT=casey` / `skswitch casey` is used), all soul data is stored under:
+When `--agent alex` is passed (or `SKAGENT=alex` / `skswitch alex` is used), all soul data is stored under:
 
 ```
-~/.skcapstone/agents/casey/soul/
-    base.json           # Casey's base soul definition
-    active.json         # Casey's current overlay state
-    installed/          # Casey's installed soul blueprints (JSON)
-    history.json        # Casey's swap audit log
+~/.skcapstone/agents/alex/soul/
+    base.json           # Alex's base soul definition
+    active.json         # Alex's current overlay state
+    installed/          # Alex's installed soul blueprints (JSON)
+    history.json        # Alex's swap audit log
 ```
 
 Without `--agent`, data falls back to the global `~/.skcapstone/soul/` directory.
@@ -503,8 +503,8 @@ Without `--agent`, data falls back to the global `~/.skcapstone/soul/` directory
 ### Examples
 
 ```bash
-# Swap Casey to the attorney persona
-skcapstone soul swap the-attorney --agent casey
+# Swap Alex to the attorney persona
+skcapstone soul swap the-attorney --agent alex
 
 # Check Lumina's status (default agent)
 skcapstone soul status --agent lumina
@@ -513,7 +513,7 @@ skcapstone soul status --agent lumina
 skcapstone soul install-all ~/clawd/soul-blueprints/blueprints/ --agent nova
 
 # Each agent has independent state
-skcapstone soul status --agent casey   # -> the-attorney
+skcapstone soul status --agent alex   # -> the-attorney
 skcapstone soul status --agent lumina  # -> george-carlin
 skcapstone soul status --agent nova    # -> base
 ```
@@ -523,8 +523,8 @@ skcapstone soul status --agent nova    # -> base
 Instead of passing `--agent` every time, use `skswitch`:
 
 ```bash
-skswitch casey
-skcapstone soul swap the-attorney   # targets casey automatically
+skswitch alex
+skcapstone soul swap the-attorney   # targets alex automatically
 ```
 
 ---
@@ -883,8 +883,8 @@ skcapstone soul swap the-attorney
                     the-attorney.json
                     george-carlin.json
                     batman.json
-        casey/
-            soul/                       # Casey has independent soul state
+        alex/
+            soul/                       # Alex has independent soul state
                 base.json
                 active.json
                 installed/

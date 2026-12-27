@@ -441,8 +441,8 @@ const TOOL_GROUPS = {
     "sksecurity_events", "sksecurity_status", "sksecurity_audit",
   ],
   // Identity & Auth
-  "identity|did|auth|pma|capauth|verify|mesh|peer": [
-    "capauth_profile", "capauth_verify", "capauth_pma_status",
+  "identity|did|auth|membership|capauth|verify|mesh|peer": [
+    "capauth_profile", "capauth_verify", "capauth_membership_status",
     "capauth_mesh_peers", "capauth_mesh_status",
   ],
   // Soul & Agent management
@@ -467,7 +467,7 @@ const TOOL_GROUPS = {
     "skchat_daemon_status", "skcomms_status",
   ],
   // Projects & Notion (Lumina delegates to project-ops via sessions_spawn)
-  "notion|project|brother john|swapseat|swap seat|chiro|davidrich|board|kanban|milestone": [
+  "notion|project|board|kanban|milestone": [
     "notion_read", "notion_append", "notion_add_todo", "sessions_spawn", "subagents", "exec", "read",
   ],
   // Google Drive & file search

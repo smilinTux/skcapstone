@@ -15,7 +15,7 @@ class TestCreateAgentHome:
         with patch(
             "skcapstone.migrate_multi_agent.discover_human_operator",
             return_value={
-                "name": "Casey",
+                "name": "Alex",
                 "fingerprint": "FP123",
                 "relationship": "human-operator",
             },
@@ -25,7 +25,7 @@ class TestCreateAgentHome:
         manifest = json.loads((tmp_path / "agents" / "teddy" / "manifest.json").read_text())
         assert result["agent_name"] == "teddy"
         assert manifest["name"] == "teddy"
-        assert manifest["operator"]["name"] == "Casey"
+        assert manifest["operator"]["name"] == "Alex"
         assert manifest["operator"]["fingerprint"] == "FP123"
 
     def test_manifest_omits_operator_when_none_available(self, tmp_path: Path):

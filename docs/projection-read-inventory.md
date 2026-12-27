@@ -186,7 +186,7 @@ get_task_views         -> 1358   (served by STORE)
 Same total, different truth. **33 cards have a different status depending on which
 store you ask**, including one `done` disagreement:
 
-- `gtd-765c0782fbfd` ("Email Casey the updated invoice for the file server work") is
+- `gtd-765c0782fbfd` is
   `done` in the event store and not done in the projection. Its owner is
   `legacy-export`.
 - The other 32 are `review` in the store and `claimed` in the projection.

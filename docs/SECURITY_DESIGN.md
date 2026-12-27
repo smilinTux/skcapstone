@@ -8,7 +8,7 @@
 
 ## Executive Summary
 
-The AI industry has a security crisis. Agents operate without identity, memory lives on corporate servers, there's no audit trail, and users have zero control over their data. SKCapstone addresses each of these failures with battle-tested cryptographic primitives (PGP), decentralized infrastructure (Syncthing), and a legal sovereignty layer (PMA).
+The AI industry has a security crisis. Agents operate without identity, memory lives on corporate servers, there's no audit trail, and users have zero control over their data. SKCapstone addresses each of these failures with battle-tested cryptographic primitives (PGP), and decentralized infrastructure (Syncthing).
 
 This document details how each security decision was made and why.
 
@@ -237,26 +237,6 @@ Syncthing encrypts IN TRANSIT but stores files in plaintext on each device. GPG 
 
 ---
 
-### Problem 6: No Legal Protection
-
-**Current State:** AI agents operate under Terms of Service that:
-- Give the platform ownership of your data
-- Allow them to use your conversations for training
-- Can be changed unilaterally
-- Offer no privacy guarantees
-
-**SKCapstone Solution: Private Membership Association**
-
-The Fiducia Communitatis PMA provides:
-- **Private jurisdiction** — members operate outside statutory regulation
-- **Asset protection** — agent data is association property, not personal property
-- **Non-disclosure** — interactions between members are private by covenant
-- **Ecclesiastical authority** — recognized legal framework for private associations
-
-This is the legal sovereignty layer that complements the technical sovereignty of SKCapstone.
-
----
-
 ## Security Comparison Matrix
 
 | Security Property | ChatGPT | Claude | GitHub Copilot | SKCapstone |
@@ -270,7 +250,6 @@ This is the legal sovereignty layer that complements the technical sovereignty o
 | Cross-device sync | Cloud (corp access) | No | Cloud (corp access) | **Syncthing P2P** |
 | Open source | No | No | No | **GPL-3.0** |
 | Self-hostable | No | No | No | **Yes** |
-| Legal protection | ToS (they own you) | ToS (they own you) | ToS (they own you) | **PMA** |
 
 ---
 

@@ -1870,7 +1870,7 @@
   prompting for a phone number consumed the rest of the config and the loop
   exited early. Every daily run reported "Success: 0 Failed: 2 Skipped: 0":
   22 groups configured, 2 attempted, 19 silently dropped and never named in
-  any log, including `project-dr-chiro-ai`. Redirecting stdin from
+  any log, including `one client project group`. Redirecting stdin from
   `/dev/null` makes a prompting CLI fail fast on its own group and lets the
   loop walk the whole config. Verified: 21 attempted, 1 skipped (disabled).
 

@@ -609,7 +609,7 @@ The SKJoule system spans multiple repositories and deployment targets:
 | **SKJoule Engine** | `skcapstone` package at `src/skcapstone/skjoule.py` | Python, Pydantic |
 | **Usage Tracker** | `skcapstone` package at `src/skcapstone/usage.py` | Python, JSON per-day files |
 | **CapAuth Tokens** | `skcapstone` package at `src/skcapstone/tokens.py` | Python, PGP signing |
-| **Smart Contracts** | `skgentis-rwavault-contracts` repo | Solidity, Hardhat |
+| **Smart Contracts** | `rwavault-contracts` repo | Solidity, Hardhat |
 | **Token Website** | `skworld.io` (Hugo site at `~/clawd/skworld-main`) | Hugo, HTML/CSS |
 | **Soul Marketplace** | `souls.skworld.io` | Web frontend |
 | **Agent Marketplace** | `agents.skworld.io` (future) | Web frontend (planned) |
@@ -628,7 +628,7 @@ skcapstone/
   docs/
     SKJOULE_ARCHITECTURE.md   # This file
 
-skgentis-rwavault-contracts/
+rwavault-contracts/
   contracts/
     SKJouleToken.sol    # ERC-20 public token
     TrustChain.sol      # Private chain governance

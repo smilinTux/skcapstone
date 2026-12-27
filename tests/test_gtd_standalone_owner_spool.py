@@ -206,7 +206,7 @@ def test_dreaming_someday_spools_on_non_owner(monkeypatch):
 def test_upsert_spools_then_reconciles(monkeypatch):
     _set_owner()
     cap = gtd_spool.GtdCapture(
-        text="waiting on Casey", source="coord-human", source_ref="card-1", status="waiting"
+        text="waiting on Alex", source="coord-human", source_ref="card-1", status="waiting"
     )
     _as_host(monkeypatch, "chiap02")
     item_id, action = gtd_spool.upsert(cap)
@@ -215,7 +215,7 @@ def test_upsert_spools_then_reconciles(monkeypatch):
     assert gtd_spool.drain_spool() == 1
     assert gtd_spool.upsert(cap) == (item_id, "unchanged")
     done = gtd_spool.GtdCapture(
-        text="waiting on Casey", source="coord-human", source_ref="card-1", status="done"
+        text="waiting on Alex", source="coord-human", source_ref="card-1", status="done"
     )
     assert gtd_spool.upsert(done) == (item_id, "completed")
     assert [i["id"] for i in _lists()["archive.json"]] == [item_id]

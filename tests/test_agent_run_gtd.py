@@ -29,7 +29,7 @@ def test_ensure_card_materializes_gtd_shadow(tmp_path):
         tmp_path,
         {
             "id": "abc123",
-            "text": "Email Casey the invoice",
+            "text": "Email Alex the invoice",
             "context": "@email",
             "privacy": "private",
             "status": "next",
@@ -39,7 +39,7 @@ def test_ensure_card_materializes_gtd_shadow(tmp_path):
     assert ar.ensure_card(tmp_path, "gtd-abc123") is True
     card = CardStore(tmp_path).fold("gtd-abc123")
     assert card is not None
-    assert card.title == "Email Casey the invoice"
+    assert card.title == "Email Alex the invoice"
     assert "gtd" in card.labels
     assert "@email" in card.labels
     assert card.meta["origin"]["surface"] == "gtd"
@@ -76,7 +76,7 @@ def test_ensure_card_idempotent(tmp_path):
 
 
 def test_gtd_heuristics_are_draft_safe(tmp_path):
-    _seed_gtd(tmp_path, {"id": "abc123", "text": "Email Casey", "status": "next"})
+    _seed_gtd(tmp_path, {"id": "abc123", "text": "Email Alex", "status": "next"})
     out = ar.suggest_next_steps(tmp_path, "gtd-abc123", use_llm=False)
     assert out["source"] == "heuristic"
     assert out["suggestions"]
@@ -97,7 +97,7 @@ def test_gate_gtd_execute_is_draft_only():
 
 def test_gtd_llm_send_execute_downgraded():
     sug = [
-        {"text": "Send the email to Casey now.", "mode": "execute"},
+        {"text": "Send the email to Alex now.", "mode": "execute"},
         {"text": "Publish the post immediately.", "mode": "execute"},
         {"text": "Summarize the thread.", "mode": "propose"},
         {"text": "Draft a reply for review.", "mode": "dry-run"},
