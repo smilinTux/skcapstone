@@ -359,3 +359,16 @@ def test_distro_rebuild_refuses_modified_unowned_or_other_version(tmp_path, monk
     assert not qualify_env.distro_rebuild(real, "3.0.0")  # another version
     monkeypatch.setenv("PATH", str(tmp_path / "empty"))
     assert not qualify_env.distro_rebuild(real, version)  # no dpkg on this host
+
+
+def test_lock_generation_drops_what_the_manifest_builds_from_git():
+    direct = qualify_env.direct_pins(qualify_env.load_manifest())
+    resolved = (
+        "alpha==1.0 \\\n    --hash=sha256:aa\n"
+        "skharness==0.3.45 \\\n    --hash=sha256:bb\n"
+        "beta @ git+https://example.invalid/beta@0\n"
+        "gamma==2.0 \\\n    --hash=sha256:cc\n"
+    )
+    assert qualify_env._drop_direct(resolved, direct) == (
+        "alpha==1.0 \\\n    --hash=sha256:aa\ngamma==2.0 \\\n    --hash=sha256:cc"
+    )

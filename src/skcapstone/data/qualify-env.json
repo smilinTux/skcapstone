@@ -17,6 +17,6 @@
   "direct": [
     "skharness @ git+https://github.com/smilinTux/skharness.git@7409a1ab28f9c8fed87cd40226f4c031ca9e3f6e"
   ],
-  "lock_sha256": "4d1371aa2ff2bb2b2b4e47c6eb3ccb360610106ef17b525eb52bcd70264ea8cb",
+  "lock_sha256": "174f6fd6fc336e0bac6790a52d2468a5709939f7e78177ff4566ea3e6c44fcee",
   "platform": "x86_64-manylinux_2_39"
 }
