@@ -1,0 +1,1 @@
+Fleet lock: docutils 0.23.2, pypdf 7.4.2 and transformers 5.27.1 (with huggingface-hub 2.8.0, which it needs) clear the five advisories that had turned the "fleet lock security" check red on main since 2026-12-22. Pillow's low-severity ImageMath crash has no released fix, so it is accepted until 2027-01-15.

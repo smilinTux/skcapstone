@@ -22,3 +22,11 @@ PYSEC-2026-4405  orjson  2027-01-11  loads() use-after-free on a released memory
 GHSA-xx49-6mph-j9xm  orjson  2027-01-11  alias of PYSEC-2026-4405
 PYSEC-2026-4406  orjson  2027-01-11  dumps() overflow closing nested arrays; imports redirected to meteorjson
 GHSA-x24x-6cph-g679  orjson  2027-01-11  alias of PYSEC-2026-4406
+#
+# pillow, every release through 13.0.0 (newest), no fixed release on PyPI,
+# published 2026-12-22, maintainers rate it Low. ImageMath divide or modulo on a
+# mode I image kills the process when a pixel is INT32_MIN and the divisor is -1.
+# No SK package uses ImageMath. The fix is merged upstream for 13.1.0 (due about
+# 2027-01-02). Review by 2027-01-15: move the lock to 13.1.0 and drop these lines.
+CVE-2026-137940  pillow  2027-01-15  ImageMath INT32_MIN / -1 crash; ImageMath is not used here
+GHSA-rr9w-vmjp-9cg9  pillow  2027-01-15  alias of CVE-2026-137940
