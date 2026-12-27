@@ -1,0 +1,1 @@
+The sealed qualify env pins skmemory 0.11.191 (was 0.11.28) and skcoord 0.1.102. `qualify_env lock` now keeps every other pin where it is (`--upgrade-package` names what may move) and no longer writes a released `skharness` pin next to the git build from `qualify-env.json`, which `verify` would report as drift.
