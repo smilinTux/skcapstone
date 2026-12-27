@@ -5,7 +5,7 @@ sk-alert writes one row per alert condition into it, so the estate's alert
 history can be queried ("what failed most this week") instead of scrolled.
 
     sk-alert-table setup --share dknestri     # create once, prints SKALERT_TABLE_ID
-    sk-alert-table share mrarch               # share (read + update: ack, notes)
+    sk-alert-table share alice                # share (read + update: ack, notes)
     sk-alert-table rows --status open         # what is open now
     sk-alert-table rows --since 7d --json     # last week, machine-readable
     sk-alert-table top --since 7d             # what alerted most

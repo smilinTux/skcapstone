@@ -1,0 +1,1 @@
+Docs, examples, test data and the packaged "What Sovereignty Means" seed memory no longer name a private association, clients or people. Operator names that approval checks and signing keys depend on are unchanged.

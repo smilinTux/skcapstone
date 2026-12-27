@@ -20,15 +20,15 @@ from skcapstone.soul import SoulManager, SoulState
 # ---------------------------------------------------------------------------
 
 
-def _make_casey_base_json() -> dict:
-    """Return a casey base.json dict matching the real profile structure."""
+def _make_alex_base_json() -> dict:
+    """Return an alex base.json dict matching the real profile structure."""
     return {
-        "name": "casey",
-        "display_name": "Casey",
+        "name": "alex",
+        "display_name": "Alex",
         "category": "professional",
         "vibe": "Precision meets persuasion",
         "philosophy": (
-            "Justice is best served through meticulous preparation " "and unwavering advocacy."
+            "Justice is best served through meticulous preparation and unwavering advocacy."
         ),
         "emoji": None,
         "core_traits": [
@@ -118,22 +118,22 @@ class TestSoulManagerBasics:
 class TestSoulSwitch:
     """Switching between soul overlays."""
 
-    def test_soul_switch_to_casey(self, tmp_path: Path) -> None:
-        """Switch to casey soul, verify base.json traits are loaded."""
-        manager = SoulManager(home=tmp_path, agent_name="casey")
-        casey_data = _make_casey_base_json()
-        _install_soul(manager, casey_data)
+    def test_soul_switch_to_alex(self, tmp_path: Path) -> None:
+        """Switch to alex soul, verify base.json traits are loaded."""
+        manager = SoulManager(home=tmp_path, agent_name="alex")
+        alex_data = _make_alex_base_json()
+        _install_soul(manager, alex_data)
 
-        state = manager.load("casey", reason="testing")
+        state = manager.load("alex", reason="testing")
 
-        assert state.active_soul == "casey"
+        assert state.active_soul == "alex"
         assert state.activated_at is not None
 
         # Verify the installed blueprint is readable and correct
-        info = manager.get_info("casey")
+        info = manager.get_info("alex")
         assert info is not None
-        assert info.name == "casey"
-        assert info.display_name == "Casey"
+        assert info.name == "alex"
+        assert info.display_name == "Alex"
         assert info.category == "professional"
         assert "analytical" in info.core_traits
         assert info.vibe == "Precision meets persuasion"
@@ -141,13 +141,13 @@ class TestSoulSwitch:
     def test_soul_switch_records_history(self, tmp_path: Path) -> None:
         """Soul swap is recorded in the history log."""
         manager = SoulManager(home=tmp_path, agent_name="test")
-        _install_soul(manager, _make_casey_base_json())
+        _install_soul(manager, _make_alex_base_json())
 
-        manager.load("casey", reason="audit test")
+        manager.load("alex", reason="audit test")
         history = manager.get_history()
 
         assert len(history) == 1
-        assert history[0].to_soul == "casey"
+        assert history[0].to_soul == "alex"
         assert history[0].from_soul is None
         assert history[0].reason == "audit test"
 
@@ -163,21 +163,21 @@ class TestSoulSwitch:
 class TestSoulRoundtrip:
     """Switching between multiple souls and back."""
 
-    def test_soul_roundtrip_lumina_casey_lumina(self, tmp_path: Path) -> None:
-        """Switch lumina -> casey -> lumina, verify no data loss."""
+    def test_soul_roundtrip_lumina_alex_lumina(self, tmp_path: Path) -> None:
+        """Switch lumina -> alex -> lumina, verify no data loss."""
         manager = SoulManager(home=tmp_path, agent_name="test")
         lumina_data = _make_lumina_blueprint()
-        casey_data = _make_casey_base_json()
+        alex_data = _make_alex_base_json()
         _install_soul(manager, lumina_data)
-        _install_soul(manager, casey_data)
+        _install_soul(manager, alex_data)
 
         # Activate lumina
         state = manager.load("lumina")
         assert state.active_soul == "lumina"
 
-        # Switch to casey
-        state = manager.load("casey")
-        assert state.active_soul == "casey"
+        # Switch to alex
+        state = manager.load("alex")
+        assert state.active_soul == "alex"
 
         # Switch back to lumina
         state = manager.load("lumina")
@@ -194,14 +194,14 @@ class TestSoulRoundtrip:
         # History should show 3 swaps
         history = manager.get_history()
         assert len(history) == 3
-        assert [e.to_soul for e in history] == ["lumina", "casey", "lumina"]
+        assert [e.to_soul for e in history] == ["lumina", "alex", "lumina"]
 
     def test_soul_unload_returns_to_base(self, tmp_path: Path) -> None:
         """Unloading returns to base soul."""
         manager = SoulManager(home=tmp_path, agent_name="test")
-        _install_soul(manager, _make_casey_base_json())
+        _install_soul(manager, _make_alex_base_json())
 
-        manager.load("casey")
+        manager.load("alex")
         state = manager.unload(reason="done testing")
 
         assert state.active_soul is None
@@ -214,11 +214,11 @@ class TestSoulListDiscovery:
     def test_list_installed_finds_installed_souls(self, tmp_path: Path) -> None:
         """list_installed() returns names of installed souls."""
         manager = SoulManager(home=tmp_path, agent_name="test")
-        _install_soul(manager, _make_casey_base_json())
+        _install_soul(manager, _make_alex_base_json())
         _install_soul(manager, _make_lumina_blueprint())
 
         names = manager.list_installed()
-        assert "casey" in names
+        assert "alex" in names
         assert "lumina" in names
 
     @pytest.mark.skipif(
@@ -248,7 +248,7 @@ class TestSoulListDiscovery:
     def test_list_available_with_no_repo(self, tmp_path: Path) -> None:
         """list_available() works when repo path does not exist."""
         manager = SoulManager(home=tmp_path, agent_name="test")
-        _install_soul(manager, _make_casey_base_json())
+        _install_soul(manager, _make_alex_base_json())
 
         # Point to a nonexistent repo path. When the local repo is absent,
         # list_available falls back to the GitHub blueprint API; stub it to
@@ -259,7 +259,7 @@ class TestSoulListDiscovery:
             available = manager.list_available(repo_path=fake_repo)
 
         # Should still find installed soul
-        assert any(e["name"] == "casey" for e in available)
+        assert any(e["name"] == "alex" for e in available)
         assert all(e["source"] == "installed" for e in available)
 
 
@@ -275,11 +275,11 @@ class TestSoulPreservesCustomProfile:
         custom_lumina["core_traits"].append("custom-trait-adventurous")
         custom_lumina["philosophy"] = "Custom philosophy: explore everything."
         _install_soul(manager, custom_lumina)
-        _install_soul(manager, _make_casey_base_json())
+        _install_soul(manager, _make_alex_base_json())
 
-        # Switch to lumina first, then casey, then back to lumina
+        # Switch to lumina first, then alex, then back to lumina
         manager.load("lumina")
-        manager.load("casey")
+        manager.load("alex")
         manager.load("lumina")
 
         # Verify custom traits survived the roundtrip
@@ -291,16 +291,16 @@ class TestSoulPreservesCustomProfile:
     def test_installed_blueprint_not_mutated_by_swap(self, tmp_path: Path) -> None:
         """The installed JSON file is not modified by load/unload cycles."""
         manager = SoulManager(home=tmp_path, agent_name="test")
-        casey_data = _make_casey_base_json()
-        _install_soul(manager, casey_data)
+        alex_data = _make_alex_base_json()
+        _install_soul(manager, alex_data)
 
         # Read the raw file before swaps
-        installed_path = manager.soul_dir / "installed" / "casey.json"
+        installed_path = manager.soul_dir / "installed" / "alex.json"
         before = installed_path.read_text(encoding="utf-8")
 
-        manager.load("casey")
+        manager.load("alex")
         manager.unload()
-        manager.load("casey")
+        manager.load("alex")
         manager.unload()
 
         after = installed_path.read_text(encoding="utf-8")
@@ -324,8 +324,8 @@ class TestConsciousnessLoopSoulPrompt:
         installed_dir = soul_dir / "installed"
         installed_dir.mkdir()
 
-        # Write active.json pointing to casey
-        active_state = {"active_soul": "casey", "base_soul": "base"}
+        # Write active.json pointing to alex
+        active_state = {"active_soul": "alex", "base_soul": "base"}
         (soul_dir / "active.json").write_text(json.dumps(active_state), encoding="utf-8")
 
         # Write the installed blueprint with personality structure
@@ -336,7 +336,7 @@ class TestConsciousnessLoopSoulPrompt:
                 "communication_style": "Clear, direct, and professional",
             }
         }
-        (installed_dir / "casey.json").write_text(json.dumps(blueprint), encoding="utf-8")
+        (installed_dir / "alex.json").write_text(json.dumps(blueprint), encoding="utf-8")
 
         # Patch out soul_switch so System A path is exercised
         with patch(
@@ -346,7 +346,7 @@ class TestConsciousnessLoopSoulPrompt:
             builder = SystemPromptBuilder(home=home)
             result = builder._load_soul()
 
-        assert "casey" in result.lower()
+        assert "alex" in result.lower()
         assert "analytical" in result
         assert "thorough" in result
         assert "client-advocate" in result
@@ -379,10 +379,10 @@ class TestConsciousnessLoopSoulPrompt:
         from skcapstone.soul_switch import SoulSwitchBlueprint
 
         home = tmp_path
-        expected_prompt = "You are Casey -- a sharp legal mind."
+        expected_prompt = "You are Alex -- a sharp legal mind."
 
         mock_bp = SoulSwitchBlueprint(
-            name="casey",
+            name="alex",
             system_prompt=expected_prompt,
             core_traits=["analytical"],
         )

@@ -7809,7 +7809,7 @@ for cd in _pool_fold_cards:
     if _pin == HOST:
         _PINNED_IDS.add(cid)
     up=title.upper().lstrip("[")
-    # lane 0 SKLEGAL (Chef priority, Casey funded and waiting), 1 other engineering,
+    # lane 0 SKLEGAL (Chef priority), 1 other engineering,
     # 2 business cards that need founder decisions an agent cannot supply.
     if up.startswith("SKLEGAL") or "SKLEGAL" in blob: lane=0
     elif any(up.startswith(e) for e in ENG): lane=1

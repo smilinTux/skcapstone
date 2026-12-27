@@ -357,7 +357,7 @@ function createSKCapstoneAgentCreateTool() {
       type: "object",
       required: ["name"],
       properties: {
-        name: { type: "string", description: "Agent name (lowercase, e.g. 'casey', 'nova')." },
+        name: { type: "string", description: "Agent name (lowercase, e.g. 'alex', 'nova')." },
       },
     },
     async execute(_id: string, params: Record<string, unknown>) {

@@ -17,10 +17,10 @@ def test_discover_human_operator_reads_capauth_profile(tmp_path: Path) -> None:
         json.dumps(
             {
                 "entity": {
-                    "name": "Casey",
+                    "name": "Alex",
                     "entity_type": "human",
-                    "email": "casey@example.com",
-                    "handle": "casey@example.com",
+                    "email": "alex@example.com",
+                    "handle": "alex@example.com",
                 },
                 "key_info": {
                     "fingerprint": "ABCDEF1234567890",
@@ -33,12 +33,12 @@ def test_discover_human_operator_reads_capauth_profile(tmp_path: Path) -> None:
     operator = discover_human_operator(capauth_home)
 
     assert operator == {
-        "name": "Casey",
+        "name": "Alex",
         "relationship": "human-operator",
         "entity_type": "human",
         "source": "capauth",
-        "email": "casey@example.com",
-        "handle": "casey@example.com",
+        "email": "alex@example.com",
+        "handle": "alex@example.com",
         "fingerprint": "ABCDEF1234567890",
     }
 
@@ -69,12 +69,12 @@ def test_build_agent_manifest_includes_operator_when_available() -> None:
         "jarvis",
         "0.6.0",
         created_at="2026-01-01T00:00:00+00:00",
-        operator={"name": "Casey", "fingerprint": "FP123", "relationship": "human-operator"},
+        operator={"name": "Alex", "fingerprint": "FP123", "relationship": "human-operator"},
     )
 
     assert manifest["name"] == "jarvis"
     assert manifest["entity_type"] == "ai-agent"
-    assert manifest["operator"]["name"] == "Casey"
+    assert manifest["operator"]["name"] == "Alex"
     assert manifest["operator"]["fingerprint"] == "FP123"
 
 

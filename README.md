@@ -676,7 +676,6 @@ See [`SOP.md`](./SOP.md) for the operational source of truth and
 - **Organization**: [smilinTux](https://smilintux.org)
 - **Contact**: hello@skcapstone.io
 - **Issues**: [GitHub Issues](https://github.com/smilinTux/skcapstone/issues)
-- **PMA Membership**: [Email lumina@skworld.io](mailto:lumina@skworld.io)
 
 ## License
 

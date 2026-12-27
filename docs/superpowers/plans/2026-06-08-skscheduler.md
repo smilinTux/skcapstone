@@ -1202,7 +1202,7 @@ For each kept job, add an entry (example shape):
     schedule: "55 23 * * *"
     type: shell
     nodes: [".41"]
-    command: "/home/cbrd21/dkloud.douno.it/p/gentistrust/skstack01/docs/memory/memory/scripts/memory-eod-rollup.sh"
+    command: "~/scripts/memory-eod-rollup.sh"
     enabled: true
 ```
 
