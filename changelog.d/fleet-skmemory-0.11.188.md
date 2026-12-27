@@ -1,0 +1,1 @@
+Bumped skmemory to 0.11.188 in the fleet lock: memory ids can no longer name files outside the store, new memory files are private (0600), the MCP server enforces the reader policy on every call, and search no longer hides a chunk behind its parent.

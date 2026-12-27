@@ -309,7 +309,7 @@ class TestSkwhisperTracked:
 
         root = Path(__file__).resolve().parents[1]
         text = (root / "deploy" / "fleet-constraints.txt").read_text(encoding="utf-8")
-        assert "skmemory==0.11.176" in text
+        assert "skmemory==0.11.188" in text
 
 
 def test_orjson_in_the_lock_always_comes_with_the_meteorjson_redirect():
