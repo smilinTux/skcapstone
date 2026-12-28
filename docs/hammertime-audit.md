@@ -41,8 +41,8 @@ models/mxbai-embed-large/  # Sovereign embedding model (local)
 ```
 
 Key infrastructure:
-- **Qdrant** at `skvector.nativeassetmanagement.com` (collection: `hammertime-v3`, 1024-dim cosine, `mxbai-embed-large`)
-- **FalkorDB** at `skgraph.nativeassetmanagement.com:6381` (graph: `hammertime-v2`)
+- **Qdrant** at `skvector.example.com` (collection: `hammertime-v3`, 1024-dim cosine, `mxbai-embed-large`)
+- **FalkorDB** at `skgraph.example.com:6381` (graph: `hammertime-v2`)
 - **7-node GPU cluster** (chiap01–chiap08 + chiwk12) running Ollama with mxbai-embed-large
 - **Embedding model**: `mixedbread-ai/mxbai-embed-large-v1` (1024-dim, sovereign HuggingFace model)
 
@@ -350,7 +350,7 @@ All skills are `.md` files in `.cursor/skills/` — trigger phrases map to skill
 
 ## recall_collections Recommendation
 
-`hammertime-v3` (Qdrant at `skvector.nativeassetmanagement.com`, 1024-dim, mxbai-embed-large) should be added to `recall_collections` for:
+`hammertime-v3` (Qdrant at `skvector.example.com`, 1024-dim, mxbai-embed-large) should be added to `recall_collections` for:
 
 | Agent | Justification |
 |-------|---------------|

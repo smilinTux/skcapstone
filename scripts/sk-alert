@@ -46,8 +46,7 @@
 # things make that true:
 #
 #   1. The SERVER comes from this node's own config, never a constant here, so
-#      the same script posts to skhub.skstack01.douno.it on nor and to
-#      skhub.nativeassetmanagement.com on chi.
+#      the same script posts to nor's skhub on nor and to chi's skhub on chi.
 #   2. The ROOM must hold only identities LOCAL to that skhub. Any participant
 #      actorId containing '@' is an identity from another skhub. That is the
 #      tell, and --assign refuses to hand work to one (see below).
