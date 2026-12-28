@@ -231,6 +231,7 @@ def close_archived(live_ids: set[str], archived_ids: set[str]) -> list[str]:
     closed: list[str] = []
     store = api.open_store()
     try:
+        store.reindex()  # list() reads the index, which misses files synced from another host
         for state in _ACTIVE_STATES:
             for i in list(store.list(state=state)):
                 item = getattr(i, "origin_memory_id", None)

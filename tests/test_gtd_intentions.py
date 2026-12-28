@@ -31,6 +31,10 @@ class FakeStore:
     def __init__(self, data):
         self.data = data
 
+    def reindex(self):
+        """Like the real store: files synced from another host show up only now."""
+        self.data.update(self.data.pop("_synced", {}))
+
     def get(self, iid):
         return self.data.get(iid)
 
@@ -225,3 +229,12 @@ def test_close_archived_keeps_a_reminder_whose_item_is_live_again(fake):
     gi.ensure_intention("x1", "due", "reopened", NOW)
     assert gi.close_archived({"x1"}, {"x1"}) == []
     assert gi.close_archived(set(), {"x1"}) == ["gtd-x1-due"]
+
+
+def test_close_archived_sees_a_reminder_synced_from_another_host(fake):
+    fake["_synced"] = {
+        "gtd-x2-due": FakeIntention(
+            id="gtd-x2-due", kind="time", title="synced", due_at=NOW, origin_memory_id="x2"
+        )
+    }
+    assert gi.close_archived(set(), {"x2"}) == ["gtd-x2-due"]
