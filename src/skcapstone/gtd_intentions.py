@@ -219,6 +219,31 @@ def overdue_intentions(now: datetime | None = None) -> list[dict]:
     return out
 
 
+def close_archived(live_ids: set[str], archived_ids: set[str]) -> list[str]:
+    """Mark reminders done whose GTD item is archived. Returns the ids closed.
+
+    Items reach the archive from several writers (``gtd done``, skos upserts,
+    spooled mutations of another host), so this runs before each tick instead of
+    hooking every one of them. An item that is in no list at all keeps its
+    reminder: a missing file must never silence one.
+    """
+    api = _require()
+    closed: list[str] = []
+    store = api.open_store()
+    try:
+        for state in _ACTIVE_STATES:
+            for i in list(store.list(state=state)):
+                item = getattr(i, "origin_memory_id", None)
+                if not item or not i.id.startswith(f"gtd-{item}-"):
+                    continue
+                if item in archived_ids and item not in live_ids:
+                    store.apply(i.id, "done")
+                    closed.append(i.id)
+    finally:
+        store.close()
+    return closed
+
+
 def sweep_waiting(
     items: list[dict], now: datetime | None = None, *, min_age_days: int = STALE_WAITING_DAYS
 ) -> list[str]:

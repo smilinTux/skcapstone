@@ -1,0 +1,1 @@
+`skcapstone gtd close-reminders` closes reminders whose GTD item is already archived. Finishing an item left its linked skmemory intention pending, so the reminder tick would have alerted about finished work. Run it before `skmemory intentions tick`.
