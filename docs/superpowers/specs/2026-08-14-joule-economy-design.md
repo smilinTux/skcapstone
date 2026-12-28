@@ -533,7 +533,7 @@ skipped.
 
 | Prerequisite | Why it is hard |
 |---|---|
-| **Card sanitization** | A `pool: public` card must pass a **fail-closed** redaction gate: no secrets, no internal hostnames, no tailscale addresses, no private repo paths. Given the 06-10 leak, SKGentis committed keys, and the skos secret still in public history, a linter warning is not sufficient. |
+| **Card sanitization** | A `pool: public` card must pass a **fail-closed** redaction gate: no secrets, no internal hostnames, no tailscale addresses, no private repo paths. Given the 06-10 leak, a repo with committed keys, and the skos secret still in public history, a linter warning is not sufficient. |
 | **Machine-checkable acceptance** | A stranger's output is worthless unless verifiable without a human. Only cards whose acceptance criteria a machine can evaluate may go public. |
 | **Their compute, not yours** | Foreign work never executes on the fleet. You receive a diff and verify it in your own sandbox. |
 | **Sybil resistance** | capauth identity per worker; reputation gates class eligibility; a stake in escrow lost on verified-bad submissions. Newcomers get S cards only. |
