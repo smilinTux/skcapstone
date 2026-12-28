@@ -836,6 +836,23 @@ def register_gtd_commands(main: click.Group) -> None:
             raise click.ClickException(str(exc)) from exc
         console.print(f"\n  Waiting-for sweep: {len(made)} new intention(s).\n")
 
+    @gtd.command("close-reminders")
+    def gtd_close_reminders():
+        """Close reminders whose GTD item is already archived.
+
+        Run before ``skmemory intentions tick`` so finished work never alerts.
+        """
+        from .. import gtd_intentions
+        from ..mcp_tools.gtd_tools import _GTD_LISTS, _load_archive, _load_list
+
+        live = {str(i.get("id")) for name in _GTD_LISTS for i in _load_list(name)}
+        archived = {str(i.get("id")) for i in _load_archive()}
+        try:
+            closed = gtd_intentions.close_archived(live, archived)
+        except gtd_intentions.IntentionsUnavailableError as exc:
+            raise click.ClickException(str(exc)) from exc
+        console.print(f"\n  Closed {len(closed)} reminder(s) of archived items.\n")
+
     @gtd.command("review")
     def gtd_review():
         """Generate a GTD weekly review summary.

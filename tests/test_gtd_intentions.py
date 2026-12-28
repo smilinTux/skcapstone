@@ -40,6 +40,10 @@ class FakeStore:
     def list(self, state=None):
         return [i for i in self.data.values() if state is None or i.state == state]
 
+    def apply(self, iid, event):
+        assert event == "done"
+        self.data[iid].state = "done"
+
     def close(self):
         pass
 
@@ -190,3 +194,34 @@ def test_sweep_cli(fake, tmp_path):
     assert r.exit_code == 0 and "1 new" in r.output
     assert "1 new" not in run("sweep-waiting").output
     assert list(fake) == ["gtd-zz-stale"]
+
+
+def test_close_reminders_only_for_archived_items(fake, tmp_path):
+    for text in ("finished", "open"):
+        assert run("capture", text, "--due", "2020-01-01").exit_code == 0
+    done_id, open_id = (
+        next(i for i in fake.values() if text in i.title).origin_memory_id
+        for text in ("finished", "open")
+    )
+    fake["own"] = FakeIntention(
+        id="own", kind="time", title="no GTD item", due_at=NOW, origin_memory_id="mem-1"
+    )
+    fake["gtd-lost-due"] = FakeIntention(
+        id="gtd-lost-due", kind="time", title="in no list", due_at=NOW, origin_memory_id="lost"
+    )
+    gtd = tmp_path / "coordination" / "gtd"
+    inbox = json.loads((gtd / "inbox.json").read_text())
+    (gtd / "inbox.json").write_text(json.dumps([i for i in inbox if i["id"] != done_id]))
+    (gtd / "archive.json").write_text(json.dumps([i for i in inbox if i["id"] == done_id]))
+
+    assert "Closed 1 reminder" in run("close-reminders").output
+    assert fake[f"gtd-{done_id}-due"].state == "done"
+    assert fake[f"gtd-{open_id}-due"].state == "pending"
+    assert fake["own"].state == fake["gtd-lost-due"].state == "pending"
+    assert "Closed 0 reminder" in run("close-reminders").output
+
+
+def test_close_archived_keeps_a_reminder_whose_item_is_live_again(fake):
+    gi.ensure_intention("x1", "due", "reopened", NOW)
+    assert gi.close_archived({"x1"}, {"x1"}) == []
+    assert gi.close_archived(set(), {"x1"}) == ["gtd-x1-due"]
