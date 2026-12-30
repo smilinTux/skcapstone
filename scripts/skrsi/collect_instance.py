@@ -76,6 +76,8 @@ SOURCES = {
 }
 SHARE_MODEL_ENV = "SKRSI_SHARE_MODEL"
 GH_LIMIT = 100
+PUSH_TRIES = 4
+IDENTITY = ("-c", "user.name=Lumina", "-c", "user.email=lumina@skworld.io")
 TIMEOUT_S = 600
 
 
@@ -408,6 +410,34 @@ def _git(repo: Path, *args: str, check: bool = True) -> subprocess.CompletedProc
     )
 
 
+def _catch_up(repo: Path) -> None:
+    """Replay any unpushed local commits on top of the remote branch.
+
+    Several nodes push evidence within the same minutes, so a push can lose the
+    race and leave a local commit behind. ``pull --ff-only`` then fails on every
+    later run. Nodes write only their own directory, so a rebase cannot conflict
+    on evidence; if anything else does conflict, undo the rebase and fail.
+    """
+    try:
+        _git(repo, *IDENTITY, "pull", "--rebase", "-q")
+    except subprocess.CalledProcessError as exc:
+        print(exc.stderr, file=sys.stderr)
+        _git(repo, "rebase", "--abort", check=False)
+        raise
+
+
+def _push(repo: Path) -> None:
+    """Push to main; when another node pushed first, catch up and try again."""
+    for _ in range(PUSH_TRIES - 1):
+        if _git(repo, "push", "-q", "origin", "HEAD:main", check=False).returncode == 0:
+            return
+        _catch_up(repo)
+    proc = _git(repo, "push", "-q", "origin", "HEAD:main", check=False)
+    if proc.returncode != 0:
+        print(proc.stderr, file=sys.stderr)
+        proc.check_returncode()
+
+
 def _run_script(scripts: Path, name: str, args: list[str]) -> dict:
     """Run one framework baseline script; return a reader record."""
     cmd = [sys.executable, "-I", str(scripts / f"baseline_{name}.py"), *args]
@@ -584,10 +614,12 @@ def main(argv: list[str] | None = None) -> int:
     dt.date.fromisoformat(a.date)
     inst = a.instance.expanduser().resolve()
     if a.push:
-        _git(inst, "pull", "--ff-only", "-q")
+        _catch_up(inst)
     out = inst / "evidence" / a.node / f"{a.date}.json"
     if out.exists():
         print(f"evidence exists, append only: {out.relative_to(inst)}")
+        if a.push:
+            _push(inst)
         return 0
     record = collect(inst, a.node, a.date, a.share_model)
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -609,10 +641,7 @@ def main(argv: list[str] | None = None) -> int:
         _git(inst, "add", "--", rel)
         _git(
             inst,
-            "-c",
-            "user.name=Lumina",
-            "-c",
-            "user.email=lumina@skworld.io",
+            *IDENTITY,
             "commit",
             "-q",
             "-m",
@@ -620,7 +649,7 @@ def main(argv: list[str] | None = None) -> int:
             "--",
             rel,
         )
-        _git(inst, "push", "-q", "origin", "HEAD:main")
+        _push(inst)
         print("pushed", _git(inst, "rev-parse", "--short", "HEAD").stdout.strip())
     return 0
 

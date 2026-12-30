@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import subprocess
 import textwrap
 from pathlib import Path
 
@@ -330,3 +331,95 @@ def test_resources_readable_journal_is_not_overridden_by_nrestarts(res):
     finally:
         SHOW["web.service"].pop("NRestarts", None)
     assert (web["kills"], web["restarts"]) == (1, 0) and "count_basis" not in web
+
+
+def git(repo: Path, *args: str) -> str:
+    ident = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+    return subprocess.run(
+        ["git", "-C", str(repo), *ident, *args], check=True, capture_output=True, text=True
+    ).stdout.strip()
+
+
+@pytest.fixture()
+def shared(env, monkeypatch):
+    """An instance clone and a second node's clone of one bare origin."""
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+    monkeypatch.setenv("GIT_CONFIG_SYSTEM", "/dev/null")
+    inst = make_instance(env, ["cron"])
+    git(env, "init", "-q", "-b", "main", str(inst))
+    git(inst, "add", ".")
+    git(inst, "commit", "-qm", "seed")
+    origin = env / "origin.git"
+    git(env, "clone", "-q", "--bare", str(inst), str(origin))
+    git(inst, "remote", "add", "origin", str(origin))
+    git(inst, "fetch", "-q", "origin")
+    git(inst, "branch", "-q", "--set-upstream-to=origin/main", "main")
+    other = env / "other"
+    git(env, "clone", "-q", str(origin), str(other))
+    return inst, other, origin
+
+
+def other_node_pushes(other: Path, name: str) -> None:
+    path = other / "evidence" / "node-b" / f"{name}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("{}\n")
+    git(other, "pull", "-q", "--rebase")
+    git(other, "add", ".")
+    git(other, "commit", "-qm", name)
+    git(other, "push", "-q", "origin", "HEAD:main")
+
+
+def run_push(mod, inst: Path, day: str = DAY) -> int:
+    return mod.main(["--instance", str(inst), "--node", "node-a", "--date", day, "--push"])
+
+
+def test_push_survives_another_node_pushing_first(shared, monkeypatch):
+    inst, other, origin = shared
+    mod = load_module()
+    real = mod.collect
+
+    def collect_while_other_pushes(*args):
+        other_node_pushes(other, "raced")
+        return real(*args)
+
+    monkeypatch.setattr(mod, "collect", collect_while_other_pushes)
+    assert run_push(mod, inst) == 0
+    files = git(origin, "ls-tree", "-r", "--name-only", "main")
+    assert f"evidence/node-a/{DAY}.json" in files and "evidence/node-b/raced.json" in files
+
+
+def test_push_recovers_a_clone_left_diverged(shared):
+    inst, other, origin = shared
+    stuck = inst / "evidence" / "node-a" / "2026-11-12.json"
+    stuck.parent.mkdir(parents=True)
+    stuck.write_text("{}\n")
+    git(inst, "add", str(stuck))
+    git(inst, "commit", "-qm", "never pushed")
+    other_node_pushes(other, "ahead")
+    assert run_push(load_module(), inst) == 0
+    files = git(origin, "ls-tree", "-r", "--name-only", "main")
+    assert "evidence/node-a/2026-11-12.json" in files and f"evidence/node-a/{DAY}.json" in files
+
+
+def test_existing_evidence_that_was_never_pushed_is_pushed(shared):
+    inst, _, origin = shared
+    out = inst / "evidence" / "node-a" / f"{DAY}.json"
+    out.parent.mkdir(parents=True)
+    out.write_text("{}\n")
+    git(inst, "add", str(out))
+    git(inst, "commit", "-qm", "never pushed")
+    assert run_push(load_module(), inst) == 0
+    assert f"evidence/node-a/{DAY}.json" in git(origin, "ls-tree", "-r", "--name-only", "main")
+
+
+def test_conflicting_history_fails_loudly_and_leaves_no_rebase(shared):
+    inst, other, _ = shared
+    (inst / "cluster.yaml").write_text("mine\n")
+    git(inst, "commit", "-qam", "local edit")
+    (other / "cluster.yaml").write_text("theirs\n")
+    git(other, "commit", "-qam", "remote edit")
+    git(other, "push", "-q", "origin", "HEAD:main")
+    with pytest.raises(subprocess.CalledProcessError):
+        run_push(load_module(), inst)
+    assert not (inst / ".git" / "rebase-merge").exists()
+    assert (inst / "cluster.yaml").read_text() == "mine\n"

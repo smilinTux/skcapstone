@@ -1,0 +1,1 @@
+The SKRSI instance collector no longer gets stuck when two nodes push evidence at the same time. A rejected push left a local commit behind, and `git pull --ff-only` then failed on every later run (noroc2027 lost 11 days of evidence from 2026-12-18). It now rebases local commits onto the remote and retries the push.
