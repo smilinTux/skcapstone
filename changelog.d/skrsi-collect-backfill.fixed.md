@@ -1,0 +1,1 @@
+The SKRSI instance collector can now backfill a past day (`--date`) without recording today's values under it. The live `resources` reader is marked missing for a past day, and the gateway totals that shrink as old rows are pruned are dropped.

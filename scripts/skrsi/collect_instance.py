@@ -22,6 +22,11 @@ RULES IT KEEPS
     * One node writes only its own directory, so nodes never conflict.
     * Fail closed: if validation fails, the new file is removed and the run
       exits non-zero without committing.
+    * A past day (``--date`` before yesterday, a backfill) records only what can
+      still be measured for that day. ``resources`` reads live values, so it is
+      ``missing`` and its CPU state is left alone; the gateway's whole-table
+      ``rows_*`` totals shrink as old rows are pruned, so they are dropped and
+      named in ``dropped_fields``.
     * Aggregates only. The framework scripts emit counts and percentiles,
       never bodies, prompts or credentials.
 
@@ -399,6 +404,21 @@ def _resources(end: str) -> dict:
     }
 
 
+def _yesterday() -> dt.date:
+    """The newest complete UTC day, the one the daily run collects."""
+    return dt.datetime.now(dt.timezone.utc).date() - dt.timedelta(days=1)
+
+
+def _drop_pruned_totals(rec: dict) -> None:
+    """Remove the gateway totals that count the whole table, for a backfilled day."""
+    result = rec.get("result", {})
+    dropped = sorted(k for k in result if k.startswith("rows_"))
+    for key in dropped:
+        del result[key]
+    if dropped:
+        rec["dropped_fields"] = dropped
+
+
 def _source(reader: str) -> Path:
     env, default = SOURCES[reader]
     return Path(os.environ.get(env) or default).expanduser()
@@ -534,6 +554,7 @@ def collect(instance: Path, node: str, end: str, share_model: str | None) -> dic
     nodes = {n["name"]: n for n in cluster.get("nodes", [])}
     if node not in nodes:
         raise SystemExit(f"node {node!r} is not declared in cluster.yaml; refusing")
+    backfill = dt.date.fromisoformat(end) < _yesterday()
     readers: dict[str, dict] = {}
     with tempfile.TemporaryDirectory(prefix="skrsi-collect-") as tmp:
         for reader in nodes[node].get("readers", []):
@@ -541,7 +562,11 @@ def collect(instance: Path, node: str, end: str, share_model: str | None) -> dic
                 readers[reader] = _github(scripts, cluster.get("services", []), end, Path(tmp))
                 continue
             if reader == "resources":
-                readers[reader] = _resources(end)
+                readers[reader] = (
+                    {"status": "missing", "reason": "live values, not measurable for a past day"}
+                    if backfill
+                    else _resources(end)
+                )
                 continue
             if reader not in SOURCES:
                 readers[reader] = {
@@ -564,6 +589,8 @@ def collect(instance: Path, node: str, end: str, share_model: str | None) -> dic
                 + (["--share-model", share_model] if share_model else []),
             }[reader]
             readers[reader] = _run_script(scripts, reader, ["--end", end, *args])
+            if reader == "gateway" and backfill:
+                _drop_pruned_totals(readers[reader])
             if reader == "sessions" and share_model:
                 readers[reader]["args"] = {"share_model": share_model}
     for rec in readers.values():
@@ -571,7 +598,7 @@ def collect(instance: Path, node: str, end: str, share_model: str | None) -> dic
             dropped: list[str] = []
             rec["result"] = _strip_content_like(rec["result"], _content_key, dropped)
             if dropped:
-                rec["dropped_fields"] = dropped
+                rec["dropped_fields"] = sorted({*rec.get("dropped_fields", []), *dropped})
     tag = _git(
         instance / "framework", "describe", "--tags", "--always", check=False
     ).stdout.strip()
@@ -591,7 +618,7 @@ def collect(instance: Path, node: str, end: str, share_model: str | None) -> dic
 
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point."""
-    yesterday = (dt.datetime.now(dt.timezone.utc).date() - dt.timedelta(days=1)).isoformat()
+    yesterday = _yesterday().isoformat()
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument(
         "--instance", required=True, type=Path, help="local clone of the skrsi instance repo"

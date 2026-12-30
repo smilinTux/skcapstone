@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import importlib.util
 import json
 import subprocess
@@ -282,13 +283,42 @@ def test_resources_sync_reads_local_api_and_never_emits_the_key(res, monkeypatch
     assert "SECRETKEY" not in json.dumps(out)
 
 
-def test_resources_reader_lands_in_evidence(res, env):
+def test_resources_reader_lands_in_evidence(res, env, monkeypatch):
     mod = res[0]
+    monkeypatch.setattr(mod, "_yesterday", lambda: dt.date.fromisoformat(DAY))
     inst = make_instance(env, ["resources"])
     assert run(mod, inst) == 0
     rec = json.loads((inst / "evidence" / "node-a" / f"{DAY}.json").read_text())
     assert rec["readers"]["resources"]["status"] == "ok"
     assert rec["readers"]["resources"]["result"]["units"]["web"]["status"] == "ok"
+
+
+def test_backfilled_day_never_records_live_resources(res, env):
+    mod, calls, _, _, tmp_path = res
+    inst = make_instance(env, ["cron", "resources"])
+    assert run(mod, inst) == 0  # DAY is long past
+    readers = json.loads((inst / "evidence" / "node-a" / f"{DAY}.json").read_text())["readers"]
+    assert readers["cron"]["status"] == "ok"
+    assert readers["resources"]["status"] == "missing" and "result" not in readers["resources"]
+    assert calls == [] and not (tmp_path / "state").exists()
+
+
+@pytest.mark.parametrize("past", [True, False])
+def test_backfilled_day_drops_gateway_table_totals(env, monkeypatch, past):
+    mod = load_module()
+    inst = make_instance(env, ["gateway"])
+    (inst / "framework" / "scripts" / "baseline_gateway.py").write_text(
+        'print(\'{"route_requests": 16, "rows_total": 9, "output_label": "x"}\')\n'
+    )
+    monkeypatch.setenv("SKRSI_GATEWAY_DB", str(env / "ledger.jsonl"))
+    if not past:
+        monkeypatch.setattr(mod, "_yesterday", lambda: dt.date.fromisoformat(DAY))
+    assert run(mod, inst) == 0
+    rec = json.loads((inst / "evidence" / "node-a" / f"{DAY}.json").read_text())
+    gateway = rec["readers"]["gateway"]
+    assert gateway["result"]["route_requests"] == 16
+    assert ("rows_total" in gateway["result"]) is not past
+    assert gateway["dropped_fields"] == ["output_label"] + (["rows_total"] if past else [])
 
 
 def test_node_name_comes_from_env_before_hostname(env, monkeypatch):
